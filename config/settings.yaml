@@ -1,0 +1,100 @@
+# Daccotta GTM pipeline settings.
+# Anything under `limits`, `sending` and `pipeline` can also be overridden from the
+# sheet's Config tab (key/value rows), so the team can change them without a deploy.
+
+company:
+  name: Daccotta
+  website: https://brand-daccotta.vercel.app
+  calendly_url: ""          # TODO: add a Calendly link; the closer agent uses it
+  pitch: >
+    Daccotta is an agentic implementation company. We ideate, design, build and scale
+    AI automations, AI agents, web/mobile apps and integrations for startups and growing
+    businesses, and we keep running and improving them after launch ("Launch is day one").
+    Every engagement starts with a $0 consultation that maps one workflow.
+  services:
+    - AI Automation
+    - AI Agents & LLM Apps
+    - Web Apps
+    - Mobile Apps
+    - Integrations
+  case_studies:
+    - name: gudswap
+      summary: Donation-pickup platform; 3 core flows made fully self-serve.
+      fits: [Web Apps, Integrations]
+    - name: Production house
+      summary: Thumbnail and edit pipeline; ~60% less coordination time.
+      fits: [AI Automation]
+    - name: Outdoor ad vendor
+      summary: Booking, proof-of-display and invoicing automated; ~12 hrs saved weekly.
+      fits: [AI Automation, Integrations]
+    - name: Salon
+      summary: WhatsApp booking assistant; ~35% fewer no-shows.
+      fits: [AI Agents & LLM Apps]
+
+# Ideal customer profile used by the qualifier.
+icp:
+  description: >
+    Startups and SMBs (1-200 people) that are hiring or seeking freelancers for work we
+    can deliver faster as a team: AI/automation engineers, full-stack/web/mobile
+    developers, integration/no-code builders, or "build an MVP" gigs. Founder-led
+    companies with no or small tech teams are the best fit.
+  good_signals:
+    - posting for AI engineer, automation, n8n/Zapier/Make, LLM, chatbot, agent
+    - posting for first engineer, founding engineer, full-stack, MVP, freelance/contract
+    - early-stage (pre-seed to Series A) or bootstrapped SMB
+  bad_signals:
+    - large enterprise (1000+ employees) or staffing agency / recruiter reposts
+    - unpaid, equity-only internships
+    - roles we cannot deliver (pure sales, ops, hardware-only)
+  min_score: 60             # 0-100; below this the lead is REJECTED
+
+# Searches the scout runs. Replace with the filters from the other laptop.
+searches:
+  - platform: linkedin
+    query: "AI automation engineer"
+    location: "India"
+  - platform: linkedin
+    query: "founding engineer startup"
+    location: "India"
+  - platform: wellfound
+    query: "ai-engineer"
+  - platform: wellfound
+    query: "full-stack-engineer"
+  - platform: cutshort
+    query: "ai engineer"
+
+models:
+  default: deepseek/deepseek-v4.1-flash
+  # Per-agent override, e.g. try Haiku for the email writer:
+  # writer: anthropic/claude-haiku-5.5
+  overrides: {}
+  # OpenRouter provider routing: cheapest provider first, never ones that retain/train on data.
+  provider:
+    sort: price
+    data_collection: deny
+    allow_fallbacks: true
+    max_price: {prompt: 0.30, completion: 1.20}   # $ per 1M tokens; refuse pricier hosts
+  # Used only if OpenRouter does not return the call's cost.
+  fallback_price_per_m: {prompt: 0.05, completion: 0.24}
+
+limits:
+  daily_llm_budget_usd: 1.00
+  daily_emails: 30           # first-touch + follow-ups combined, per inbox
+  scrape_runs_per_day: 2
+  scrape_min_hours_between: 8
+  max_attempts: 3            # after this a row goes to NEEDS_HUMAN
+
+pipeline:
+  batch_size: 10
+  require_approval: true     # a human puts "yes" in the approve column before sending
+  followup_days: [3, 7, 14]  # days after the previous touch
+  company_cooldown_days: 90  # don't open a second lead on the same company within this window
+
+sending:
+  enabled: false             # dry run until you flip this (or set it in the Config tab)
+  timezone: Asia/Kolkata
+  window_start_hour: 10
+  window_end_hour: 17
+  weekdays_only: true
+  min_seconds_between_sends: 90
+  unsubscribe_line: "If this isn't relevant, reply 'no' and I won't email again."

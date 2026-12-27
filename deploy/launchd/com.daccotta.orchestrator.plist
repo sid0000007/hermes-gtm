@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Fallback scheduler: runs one orchestrator round every 30 minutes.
+     Use this OR the Hermes schedule, not both (the round lock makes overlap harmless,
+     but you'd double the checks). Installed by deploy/setup_mac.sh. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.daccotta.orchestrator</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__UV__</string><string>run</string><string>--project</string><string>__REPO__</string>
+    <string>daccotta</string><string>orchestrate</string>
+  </array>
+  <key>WorkingDirectory</key><string>__REPO__</string>
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>StandardOutPath</key><string>__REPO__/data/orchestrator.log</string>
+  <key>StandardErrorPath</key><string>__REPO__/data/orchestrator.log</string>
+</dict>
+</plist>
