@@ -57,11 +57,15 @@ cp .env.example .env && chmod 600 .env
 Create a key at https://openrouter.ai/keys, add a few dollars of credit, and put the key in `.env` as `OPENROUTER_API_KEY`.
 In OpenRouter's privacy settings, also turn off providers that train on your data. The code asks for `data_collection: deny` on every call too.
 
-### 2. Google Sheet access (service account)
-1. https://console.cloud.google.com → create a project → enable **Google Sheets API** and **Google Drive API**.
-2. IAM → Service accounts → create one → Keys → Add key → JSON. Save it as `secrets/service-account.json`.
-3. Share the sheet with the service account's email (the `client_email` in that JSON) as **Editor**.
-4. `uv run daccotta init-sheet` creates the tabs Leads, Outreach, Suppression, Runs and Config. It doesn't touch other tabs, and it refuses to overwrite a tab with the same name that holds other data.
+### 2. Google Sheet (through Chrome, no service account)
+The sheet is read and written through your logged-in Chrome, using Browser Harness. Nothing to set up in Google Cloud.
+- In Chrome on the hosting Mac, sign in to a Google account that can **edit** the sheet. `GOOGLE_SHEET_ID` is already in `.env.example`.
+- `uv run daccotta init-sheet` adds any missing tabs (Leads, Outreach, Suppression, Runs, Config) by clicking "Add Sheet", and fills in headers only on tabs that are empty. Other tabs are never touched.
+- **Reading:** inside the sheet's tab, the agent fetches the sheet's HTML view using your signed-in session and parses every tab in one request. If that view isn't available, it falls back to Google's CSV endpoint.
+- **Writing:** for each pipeline tab it selects the tab, clears it, pastes the table at A1, then reads the sheet back to confirm the paste. If Sheets ignores the first paste, it retries with a real clipboard paste (Cmd+V), which replaces whatever is on that Mac's clipboard.
+- A tab whose A1 isn't the expected header is never overwritten.
+- Scraped text that starts with `=`, `+`, `-` or `@` gets a leading space, so it can't run as a formula.
+- The team columns (`approve`, `human_status`, `notes`) are merged by comparing with the value last seen in the sheet. A stale `yes` can't approve a later draft, and an edit typed during a round isn't lost.
 
 ### 3. Gmail (through Chrome, no API)
 The sender, follow-up and inbox agents use Gmail through your logged-in Chrome, using Browser Harness, the same way the scout reads job boards.
@@ -115,7 +119,7 @@ This installs dependencies, sets the power settings (never sleep, restart after 
 `com.daccotta.hermes` keeps Hermes running, and `com.daccotta.orchestrator` is a fallback 30-minute scheduler.
 Then:
 - Copy `deploy/hermes/daccotta-gtm/` into Hermes' skills folder and create the schedules in `deploy/hermes/jobs.md`.
-- Turn on automatic login for the user: Browser Harness needs a logged-in desktop session. This needs FileVault off.
+- Turn on automatic login for the user: Browser Harness needs a logged-in desktop session. This needs FileVault off. Chrome must stay signed in to Google, since the sheet, Gmail and the job boards all run through it.
 - Turn off automatic macOS update installs, and use a wired connection.
 - Optionally add a `HEALTHCHECK_URL` from healthchecks.io (free) so you get alerted when rounds stop.
 

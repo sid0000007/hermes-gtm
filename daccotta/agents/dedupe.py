@@ -40,7 +40,7 @@ def run(ctx: Context, batch: int = 500) -> Result:
             pass  # same company already in the pipeline
         else:
             ctx.db.insert_lead({
-                "lead_id": row["posting_key"],
+                "lead_id": "L" + row["posting_key"],  # letter prefix keeps ids text in the sheet
                 "status": NEW,
                 "company": p.get("company", ""),
                 "company_domain": domain_of(p.get("company_website", "")),

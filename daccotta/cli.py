@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import sys
 
-from .config import env, secret_path
+from .config import env
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,8 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "init-sheet":
         from .sheets import Sheet
 
-        Sheet().init()
-        print("Sheet ready: tabs Leads, Outreach, Suppression, Runs, Config")
+        added = Sheet().init()
+        print("Sheet ready: tabs Leads, Outreach, Suppression, Runs, Config" + (f" (created {', '.join(added)})" if added else ""))
         return 0
     if args.cmd in ("pause", "resume"):
         from .sheets import Sheet
@@ -73,8 +73,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"unknown agent {args.agent!r}; choose from {', '.join(AGENTS)}")
             return 2
         ctx, sheet, _ = load_context(use_sheet=not args.no_sheet, dry_run=True if args.dry_run else None)
-        if sheet:
-            sheet.pull_human_edits(ctx.db)
         res = AGENTS[args.agent].run(ctx, args.batch or int(ctx.settings.get("pipeline.batch_size", 10)))
         ctx.db.log_run(args.agent, res.processed, res.ok, res.failed, "; ".join(res.notes))
         if args.agent == "scout" and res.ok:
@@ -93,8 +91,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "drafts":
         ctx, sheet, _ = load_context(use_sheet=not args.no_sheet)
-        if sheet:
-            sheet.pull_human_edits(ctx.db)
         from .db import DRAFTED, REPLY_DRAFTED
 
         for status in (DRAFTED, REPLY_DRAFTED):
@@ -107,7 +103,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "approve":
         ctx, sheet, _ = load_context(use_sheet=True)
-        sheet.pull_human_edits(ctx.db)
         from .db import DRAFTED, REPLY_DRAFTED
 
         pending = ctx.db.leads_with_status(DRAFTED) + ctx.db.leads_with_status(REPLY_DRAFTED)
@@ -141,17 +136,17 @@ def doctor() -> int:
         except requests.RequestException as e:
             check("OpenRouter reachable", False, str(e))
 
-    sa = secret_path("GOOGLE_SERVICE_ACCOUNT_FILE")
-    check("Google service-account file", bool(sa and sa.exists()), "see README 'Google Sheet access'")
-    if sa and sa.exists():
+    check("GOOGLE_SHEET_ID set", bool(env("GOOGLE_SHEET_ID")), "add it to .env")
+    if env("GOOGLE_SHEET_ID"):
         try:
             from .sheets import Sheet
 
             s = Sheet()
-            check(f"Sheet opens: {s.book.title!r}", True)
-            print("      service account:", json.loads(sa.read_text()).get("client_email"))
+            tabs = s.read()
+            check(f"Sheet opens in Chrome: {s.title!r}", True)
+            print("      tabs:", ", ".join(tabs) or "(none)")
         except Exception as e:  # noqa: BLE001
-            check("Sheet opens", False, f"{type(e).__name__}: {e} (share the sheet with the service account email)")
+            check("Sheet opens in Chrome", False, f"{e} (sign Chrome in to an account that can edit the sheet)")
 
     check("SENDER_EMAIL set", bool(env("SENDER_EMAIL")), "the Gmail account Chrome is signed in to")
     print("      Gmail is used through Chrome: keep Chrome signed in to that account on this Mac.")

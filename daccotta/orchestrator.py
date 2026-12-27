@@ -57,7 +57,7 @@ def round_lock():
 
 
 def load_context(use_sheet: bool = True, dry_run: bool | None = None) -> tuple[Context, object | None, dict]:
-    """Settings + sheet overrides + DB. Returns (ctx, sheet or None, overrides)."""
+    """Settings + DB, plus one sheet read that merges team edits and returns Config overrides."""
     base = Settings.load()
     db = DB()
     sheet, overrides = None, {}
@@ -65,7 +65,7 @@ def load_context(use_sheet: bool = True, dry_run: bool | None = None) -> tuple[C
         from .sheets import Sheet
 
         sheet = Sheet()
-        overrides = sheet.config_overrides()
+        overrides = sheet.pull(db)
     settings = base.with_overrides(overrides)
     return Context(settings, db, dry_run_override=dry_run), sheet, overrides
 
@@ -103,10 +103,6 @@ def run_round(use_sheet: bool = True, only: list[str] | None = None, log: Callab
             log("paused from the sheet's Config tab; nothing to do")
             _ping(ok=True)
             return {"paused": True}
-        if sheet:
-            n = sheet.pull_human_edits(ctx.db)
-            if n:
-                log(f"pulled team edits on {n} leads")
         if n := apply_human_status(ctx):
             log(f"applied {n} team decisions")
 
