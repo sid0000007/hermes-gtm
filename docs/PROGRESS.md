@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 3 done → Phase 4 next · **Overall:** ~40%
+**Current phase:** 4 done → Phase 5 next · **Overall:** ~50%
 **Last updated:** 2026-12-31
 
 ## Completed
@@ -47,15 +47,17 @@
 - Phase 3 company research: `services/research.py` (crawler with robots.txt, keyword page picking, browser fallback for JS sites; rule signals from loaded assets, not mentions; DeepSeek synthesis; validator keeps only facts whose quote is on the cited page, downgrades unsupported observations, drops unchecked guesses; evidence/report/opportunities stored; report.md in `workspace/prospects/<slug>/`; stage round-trip and re-score). `research` step + `research_get` MCP tool (20 tools); planner counts only unresearched leads. Live: plausible.io, 18 checked facts, 5 opportunities, $0.002.
 - Hermes context scanner: our persona had tripped Hermes' "c2_heartbeat" filter ("check-in with") and was being ignored; reworded, and a test now runs Hermes' own scanner on persona + skills.
 
-## Next: Phase 4 (solution and proposal)
-1. Pick the top opportunity per researched lead; scope (what we build, phases, timeline), a price range from settings, and the questions that validate it
-2. Impact estimate only from the drivers research named, with the owner's or prospect's numbers; otherwise shown as "needs your numbers"
-3. Proposal doc (markdown → shareable page later) + `proposal` step + MCP tools; stage → proposal_prepared
-4. Email-style research for Phase 6 (D20) can run in parallel in Hermes' browser
+- Phase 4 proposals: `services/proposal.py`: top opportunity → small first project (problem with its basis, solution, Mermaid flow drawn by code, pieces, integrations, 2–4 phases with week ranges, assumptions, risks, questions, free first step + Calendly). Code strips result numbers (%, money, "3x", hours saved); guesses are labelled; price only from the owner's `pricing` (else "price not set yet"); impact only from real numbers (`impact_numbers` tool). `proposal` step, `proposal_get` + `impact_numbers` MCP tools (22 tools); planner asks for prices once proposals are possible. Skipped jobs are no longer cached. Live: plausible.io proposal, 5–8 weeks, $0.0007.
+
+## Next: Phase 5 (conversation intelligence)
+1. Reddit threads read through browser-harness in Hermes (D16): how people ask for help, object, reply
+2. Owner's inbound marketing email + LinkedIn messages (D20): patterns only, nothing personal in the repo
+3. Style guide (`docs/research/outreach-patterns.md`) + a code validator for drafts (≤ 50 words, ≤ 2 links, banned phrases)
 
 ## Blockers / needs from user (deferred by choice until implementation is done)
 - Restart the Hermes app (Cmd+Q, reopen): its MCP server process dates from 18:54 and lacks the sheet and research tools; the Telegram allowlist (1028050391, the id that messaged the bot at 19:31) also loads on restart
 - First real read of the team's sheet happens in Hermes (this terminal can't read Chrome's DevToolsActivePort: macOS app-data protection)
+- Pricing: proposals say "price not set yet" until the owner gives ranges (the orchestrator asks)
 - OpenRouter key is capped at $2 total; fine for testing, top up before researching many companies
 
 ## Test results
@@ -73,3 +75,5 @@
 | 2026-12-31 | full suite after sheet sync + Hermes scanner test | 67 passed |
 | 2026-12-31 | full suite after Phase 3 | 74 passed |
 | 2026-12-31 | live research via MCP `run_step` + `research_get` (test DB, real DeepSeek, plausible.io) | pass, $0.002 |
+| 2026-12-31 | full suite after Phase 4 | 82 passed |
+| 2026-12-31 | live research + proposal via MCP `run_step` (test DB, real DeepSeek) | pass; first try exposed a truncated answer (fixed: 15-fact cap, more room) and cached skips (fixed) |

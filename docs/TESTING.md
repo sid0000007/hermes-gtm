@@ -69,6 +69,16 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | step | needs research_per_run and the owner's OK; best-scored first; same lead same day is a cached job |
 | Hermes scanner | persona and every skill pass Hermes' own prompt-injection scanner |
 
+## Phase 4 cases (tests/test_proposal.py)
+| Case | Expectation |
+|---|---|
+| sanitize | "35%", "$4,000", "3x", "10 hours per week" removed; hypothesis problem labelled; week min/max ordered |
+| diagram | Mermaid built by code, unsafe characters stripped, empty when no steps |
+| impact | nothing without numbers; time-spent arithmetic and optional share from given numbers only |
+| end to end | prompt carries opportunity + basis; price "not set" then the owner's range; numbers appear in v2; stage → proposal_prepared |
+| guards | no research → skipped; price text without numbers rejected; skip not cached |
+| step + planner | asks permission and prices; not proposed again once drafted |
+
 ## Regression
 | Date | Total | Result |
 |---|---|---|
@@ -77,3 +87,4 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | 2026-12-31 | 57 | all pass (+ 11 orchestrator) |
 | 2026-12-31 | 67 | all pass (+ 6 sheet sync, + 4 Hermes scanner) |
 | 2026-12-31 | 74 | all pass (+ 7 research) |
+| 2026-12-31 | 82 | all pass (+ 8 proposal) |
