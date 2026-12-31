@@ -90,6 +90,17 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | step | needs the owner's OK; returns "Nothing was sent" |
 | study | redaction removes emails, phones, links, handles, usernames before the model and from saved patterns; collectors contain no typing, clicking, posting or CAPTCHA solving |
 
+## Phase 6 cases (tests/test_email.py)
+| Case | Expectation |
+|---|---|
+| HTML | logo image, LinkedIn + site links (2), opt-out line |
+| approval | needs the owner's words; only pending drafts; not twice |
+| guards | dry run when switched off; weekend / outside hours wait; daily cap |
+| send | one email with logo; opening words passed for the in-compose check; draft sent, lead contacted, conversation + thread id + message stored; never sent twice, even if re-approved |
+| failures | before Send → back to approved; unclear → check_sent and never retried; suppressed at send time → cancelled |
+| replies | interested → interested + reply drafted; unsubscribe → suppressed + lost; "no thanks" → lost, no draft; out of office → no change; quoted text stripped; stored once |
+| bounce | suppressed, contact invalid, lead to nurture |
+
 ## Regression
 | Date | Total | Result |
 |---|---|---|
@@ -100,3 +111,4 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | 2026-12-31 | 74 | all pass (+ 7 research) |
 | 2026-12-31 | 82 | all pass (+ 8 proposal) |
 | 2026-12-31 | 103 | all pass (+ 21 conversation, + 1 Hermes scanner for the new skill) |
+| 2026-12-31 | 114 | all pass (+ 11 email, + 1 Hermes scanner) |

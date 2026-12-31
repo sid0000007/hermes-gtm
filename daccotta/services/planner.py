@@ -144,6 +144,23 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
                              "Nothing gets sent without your OK.", step="draft_outreach", topic="permission",
                 params={"limit": n})
 
+    from ..crm.models import Conversation
+
+    approved = s.scalar(select(func.count()).select_from(Draft).where(Draft.status == "approved")) or 0
+    if approved:
+        add("ask_owner", f"{approved} approved email(s) are ready to go. Send them now?", step="send",
+            topic="permission")
+    unclear = s.scalar(select(func.count()).select_from(Draft).where(Draft.status == "check_sent")) or 0
+    if unclear:
+        add("ask_owner", f"{unclear} email(s) may or may not have gone out (Gmail didn't confirm). Please check your "
+                         "Sent folder; I won't resend them until you tell me.", topic="check_sent")
+    open_convs = s.scalar(select(func.count()).select_from(Conversation).where(
+        Conversation.channel == "email", Conversation.state == "open", Conversation.last_outbound_at.is_not(None))) or 0
+    if open_convs:
+        blocked = STEPS["inbox"].blocked_reason()
+        add("blocked" if blocked else "run", f"Check {open_convs} email conversation(s) for replies"
+            + (f", but {blocked}." if blocked else "."), step="inbox")
+
     targets = pb.get("weekly_targets") or {}
     week = st["this_week"]
     short = "new_leads" in targets and week["new_leads"] < targets["new_leads"]

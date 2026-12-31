@@ -16,26 +16,25 @@ from typing import Callable
 
 import requests
 
-from .agents import closer, dedupe, enrich, followup, inbox, research, score_step, scout, sender, writer
+from .agents import score_step, scout
 from .agents.base import Context, Result
 from .config import Settings, data_dir, env
 from .db import (DB, DRAFTED, ENRICHED, INTERESTED, LOST, NEEDS_HUMAN, NEW, QUALIFIED, RESEARCHED, SENT,
                  SUPPRESSED, TERMINAL, WON)
 
-# Nearest-to-revenue first. (name, module, uses_llm)
+# Only the steps that write to the CRM remain in the scheduled round. The legacy SQLite agents
+# (inbox, closer, sender, followup, writer, research, enrich) are retired (D25): their jobs are done by
+# the CRM services, and email only goes out through approved drafts (services/outbox.py).
 ORDER: list[tuple[str, object, bool]] = [
-    ("inbox", inbox, True),
-    ("closer", closer, True),
-    ("sender", sender, False),
-    ("followup", followup, True),
-    ("writer", writer, True),
-    ("research", research, True),
-    ("enrich", enrich, True),
     ("score", score_step, False),   # CRM: explainable scoring replaces the old qualify + dedupe (D14)
     ("scout", scout, True),
 ]
 AGENTS = {name: mod for name, mod, _ in ORDER}
-AGENTS.update({"dedupe": dedupe})  # legacy, kept for `daccotta run dedupe` until Phase 6 retires SQLite leads
+RETIRED = {"inbox", "closer", "sender", "followup", "writer", "research", "enrich", "dedupe", "qualify"}
+
+
+def ctx_sheet_writes() -> bool:
+    return bool(Settings.load().get("sheet.allow_writes", False))
 
 
 class Locked(RuntimeError):
@@ -98,6 +97,8 @@ def apply_human_status(ctx: Context) -> int:
 def run_round(use_sheet: bool = True, only: list[str] | None = None, log: Callable[[str], None] = print) -> dict:
     started = time.time()
     with round_lock():
+        if use_sheet and not ctx_sheet_writes():
+            use_sheet = False  # the team's sheet is read through import_sheet now; never pushed to (D19)
         ctx, sheet, overrides = load_context(use_sheet)
         if str(overrides.get("paused", "")).strip().lower() in ("yes", "y", "true", "1"):
             log("paused from the sheet's Config tab; nothing to do")

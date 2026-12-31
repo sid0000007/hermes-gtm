@@ -159,6 +159,24 @@ def _study_outreach(sources: list[str] | None = None, limit: int | None = None,
     return study(sources, limit)
 
 
+def _send(limit: int = 10, actor: str = "orchestrator") -> dict[str, Any]:
+    from .outbox import send_approved
+
+    return send_approved(limit=int(limit), actor=actor)
+
+
+def _inbox(actor: str = "orchestrator") -> dict[str, Any]:
+    from .inbox import check_replies
+
+    return check_replies(actor=actor)
+
+
+def _gmail_ready() -> str | None:
+    if r := _browser_ready():
+        return r
+    return None if env("SENDER_EMAIL") else "SENDER_EMAIL isn't set in the project .env"
+
+
 def _shortlist(size: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
     with session_scope() as s:
         n = size or playbook.value(s, "shortlist_size")
@@ -210,7 +228,12 @@ STEPS: dict[str, Step] = {s.name: s for s in [
          "messages), read-only in the owner's Chrome, and update the style patterns. Personal details removed.",
          "autonomy_outreach", {"sources": "reddit / gmail / linkedin (default all)", "limit": "items per source"},
          _study_outreach, _browser_ready, phase=5),
-    Step("inbox", "Read the inbox, spot replies and draft answers.", "autonomy_outreach", {}, None, phase=6),
+    Step("send", "Send the drafts the owner approved, once each, from the owner's Gmail in Chrome, inside the "
+         "sending window and daily cap. Dry run while sending is switched off.", "autonomy_outreach",
+         {"limit": "max emails this run (default 10)"}, _send, _gmail_ready, phase=6),
+    Step("inbox", "Look in Gmail for replies and bounces to our emails, sort them (interested, pricing, no, "
+         "unsubscribe...), move the lead and draft an answer for the owner. Sends nothing.", None, {},
+         _inbox, _gmail_ready, phase=6),
 ]}
 
 
@@ -240,5 +263,7 @@ def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "o
                    | ({"researched": len(result["researched"])} if isinstance(result.get("researched"), list) else {})
                    | ({"proposals": len(result["proposals"])} if isinstance(result.get("proposals"), list) else {})
                    | ({"drafts": len(result["drafts"])} if isinstance(result.get("drafts"), list) else {})
+                   | ({"sent": len(result["sent"])} if isinstance(result.get("sent"), list) else {})
+                   | ({"new_replies": len(result["new_replies"])} if isinstance(result.get("new_replies"), list) else {})
                    | ({"failed": len(result["failed"])} if isinstance(result.get("failed"), list) else {}))
     return result

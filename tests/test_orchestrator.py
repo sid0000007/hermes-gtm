@@ -25,6 +25,14 @@ def _actions():
 
 
 # ---- playbook ------------------------------------------------------------------------
+@pytest.fixture
+def future_step(monkeypatch):
+    """Every real step is built now; a stand-in shows how an unbuilt one is reported and refused."""
+    from daccotta.services import steps
+
+    monkeypatch.setitem(steps.STEPS, "future", steps.Step("future", "Not built.", None, {}, None, phase=9))
+
+
 def test_playbook_starts_empty_and_validates(crm):
     with session_scope() as s:
         pb = playbook.get(s)
@@ -91,7 +99,7 @@ def test_planner_walks_the_pipeline(crm, files, monkeypatch):  # noqa: F811
     assert any(a.get("topic") == "more_leads" and "5 of 50" in a["why"] for a in acts)
 
 
-def test_status_reports_targets_and_steps(crm, files):  # noqa: F811
+def test_status_reports_targets_and_steps(crm, files, future_step):  # noqa: F811
     c, _ = files
     from daccotta.services.ingest import import_file
 
@@ -102,12 +110,12 @@ def test_status_reports_targets_and_steps(crm, files):  # noqa: F811
         st = planner.status(s)
     assert st["this_week"]["new_leads"] == 5 and st["targets"]["new_leads"]["on_track"]
     assert st["targets"]["qualified"]["this_week"] >= 1 and not st["targets"]["qualified"]["on_track"]
-    assert st["steps"]["score"]["available"] and not st["steps"]["inbox"]["available"]
-    assert "phase 6" in st["steps"]["inbox"]["blocked_by"], "honest about what isn't built"
+    assert st["steps"]["score"]["available"] and not st["steps"]["future"]["available"]
+    assert "phase 9" in st["steps"]["future"]["blocked_by"], "honest about what isn't built"
 
 
 # ---- steps and permissions -----------------------------------------------------------
-def test_steps_respect_autonomy(crm, files):  # noqa: F811
+def test_steps_respect_autonomy(crm, files, future_step):  # noqa: F811
     c, _ = files
     with pytest.raises(StepError, match="owner's OK"):
         run_step("import_file", {"path": str(c)})
@@ -118,7 +126,7 @@ def test_steps_respect_autonomy(crm, files):  # noqa: F811
     with pytest.raises(StepError, match="unknown step"):
         run_step("launch_rockets")
     with pytest.raises(StepError, match="not built yet"):
-        run_step("inbox", {}, owner_approved=True)
+        run_step("future", {}, owner_approved=True)
 
 
 def test_shortlist_uses_playbook_not_a_constant(crm, files):  # noqa: F811
@@ -157,7 +165,7 @@ def test_cli_top_needs_a_number(crm, files, capsys):  # noqa: F811
 
 
 # ---- MCP -----------------------------------------------------------------------------
-def test_mcp_orchestrator_tools(crm, files):  # noqa: F811
+def test_mcp_orchestrator_tools(crm, files, future_step):  # noqa: F811
     from daccotta import mcp_server as m
 
     c, _ = files
@@ -170,7 +178,7 @@ def test_mcp_orchestrator_tools(crm, files):  # noqa: F811
     assert m.run_step("import_file", {"path": str(c)}, owner_approved=True)["result"]["leads_created"] == 5
     assert m.top_leads()["size"] == 5
     names = {s["name"]: s for s in m.list_steps()["steps"]}
-    assert names["score"]["available"] and names["inbox"]["blocked_by"].startswith("not built yet")
+    assert names["score"]["available"] and names["future"]["blocked_by"].startswith("not built yet")
     assert m.next_actions()["actions"]
     assert "by_stage" in m.pipeline_status()
 

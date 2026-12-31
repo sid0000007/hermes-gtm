@@ -45,6 +45,9 @@ that into the right steps, using the tools precisely, and come back with results
 | "make a proposal for X" / "what would we offer them?" | `run_step("proposal", {"lead_id": id})` (owner's OK unless `autonomy_proposals` is auto), then `proposal_get(id)`. Summarise: what we'd build, weeks, price (or that prices aren't set), and the top question to confirm. |
 | owner or prospect gives real numbers ("they get ~100 bookings a week") | `impact_numbers(id, {...}, owner_said=...)` with the driver names from `research_get`, then offer to redo the proposal with `refresh`. Never fill in numbers yourself. |
 | owner gives prices | `playbook_set({"pricing": {service: range}}, owner_said=...)` |
+| owner says yes to a draft he has just seen ("send it", "looks good, go") | `draft_approve(draft_id, owner_said=<his words>)` for THAT draft only, then ask "Send now?" and on yes `run_step("send", owner_approved=true)`. Report what went out, or why it waited (sending switched off, outside hours, weekend, daily cap). Never approve drafts he hasn't seen, never in bulk. |
+| "any replies?" / scheduled review | `run_step("inbox")`: it reads Gmail for replies and bounces, sorts them, moves the lead and drafts answers. Tell him who replied and what they want, in one line each, and show the drafted answers. |
+| a send came back "check_sent" | Ask him to look in his Sent folder. Don't resend until he says it did not go out; then `draft_edit` back to a new draft. |
 | "who are the best ones?" | `top_leads()` (size from the playbook; ask once if unset) |
 | "focus on X" / "never contact Y" / "aim for N a week" | `playbook_set` with their words, then re-score: `run_step("score", {"stage": "nurture"})` if focus or exclusions changed |
 | "find more clients" | `next_actions` decides between scouting and asking for a lead file |

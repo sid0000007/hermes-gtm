@@ -110,3 +110,9 @@ Format: ID · status · decision · why · alternatives · limits
 - All messages go through `draft_message`; the rules (D20) are code checks, with one model retry. A draft that still fails is `needs_edit`, never ready. Drafting never sends; Phase 6 sends only approved drafts.
 - Signature = the person (name, LinkedIn) plus the website; the booking link only once someone engages; opt-out line on cold and follow-up.
 - Style study reads the owner's own mail and LinkedIn read-only; personal details are removed before the model and only abstract patterns are stored, outside git. Gmail may mark the threads it reads as read.
+
+## D25 · ACCEPTED (2026-12-31) · Email goes out only as approved drafts; legacy agents retired
+- Two separate yeses: the owner approves each draft (his words stored), and permits each send run. Sending is dry until `sending.enabled: true`.
+- Send-once beats retry: anything that might have gone out is `check_sent` and waits for the owner.
+- The logo is a hosted PNG (email apps block SVG) at brand.daccotta.com/email-logo.png; images can be blocked by the recipient, so the text signature stands on its own.
+- The legacy SQLite agents (inbox, closer, sender, followup, writer, research, enrich, dedupe) are removed from the scheduled round and refused by the CLI; their code stays until Phase 9 for reference.

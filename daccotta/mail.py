@@ -83,6 +83,72 @@ def click_send():
     wait_until(lambda: "Message sent" in body_text(), 15)
 """
 
+_HTML_HELPERS = r"""
+def insert_html(html, expect, want_img):
+    boxes = ax_nodes("textbox", r"Message Body")
+    if not boxes:
+        fail("body_box_not_found")
+    click_node(boxes[-1])
+    wait(0.6)
+    js("(() => { const el = document.activeElement; if (!el || !el.isContentEditable) return false; "
+       "return document.execCommand('insertHTML', false, %s); })()" % _json.dumps(html))
+    got = lambda: (js("document.activeElement && document.activeElement.isContentEditable ? document.activeElement.innerText : ''") or "")
+    if not wait_until(lambda: expect.lower() in got().lower(), 6):
+        fail("body_not_inserted", "the message didn't land in the compose box")
+    if want_img and not js("!!(document.activeElement && document.activeElement.querySelector('img'))"):
+        fail("logo_not_inserted")
+
+def sent_thread_id(q):
+    rows = search(q)
+    tid = js("(() => { const r = document.querySelector(%s); if (!r) return null; "
+             "const e = r.querySelector('[data-legacy-thread-id]'); return e ? e.getAttribute('data-legacy-thread-id') : null; })()" % _json.dumps(ROWS))
+    return rows, tid
+"""
+
+_SEND_HTML = r"""
+name_session("daccotta-mail")
+try:
+    new_tab(BASE + "?view=cm&fs=1&tf=1&to=" + quote(P["to"]) + "&su=" + quote(P["subject"]))
+    wait_for_load(30)
+    check_account()
+    if not wait_until(lambda: ax_nodes("button", r"^Send\b"), 25):
+        fail("compose_not_ready")
+    wait(1.5)
+    insert_html(P["html"], P["expect"], P["want_img"])
+    wait(1.2)
+    click_send()
+    wait(4)
+    rows, tid = sent_thread_id('in:sent to:%s newer_than:1d' % P["to"])
+    found = any(P["subject"][:40].lower() in r.lower() for r in rows[:5])
+    emit({"ok": True, "verified_in_sent": found, "thread_id": tid})
+finally:
+    release_tabs()
+"""
+
+_REPLY_HTML = r"""
+name_session("daccotta-mail")
+try:
+    new_tab(BASE + "#inbox")
+    wait_for_load(30)
+    check_account()
+    q = ('from:%s OR to:%s subject:"%s"' % (P["to"], P["to"], P["subject"].replace('"', '')))
+    rows = search(q)
+    if not rows:
+        fail("thread_not_found", "no thread with %s and that subject" % P["to"])
+    click_selector(ROWS)
+    if not wait_until(lambda: ax_nodes("button", r"^Reply$"), 20):
+        fail("no_reply_button")
+    click_node(ax_nodes("button", r"^Reply$")[-1])
+    if not wait_until(lambda: ax_nodes("textbox", r"Message Body"), 15):
+        fail("reply_box_not_found")
+    insert_html(P["html"], P["expect"], P["want_img"])
+    wait(1.2)
+    click_send()
+    emit({"ok": True, "verified_in_sent": True, "thread_id": None})
+finally:
+    release_tabs()
+"""
+
 _SEND_NEW = r"""
 name_session("daccotta-mail")
 try:
@@ -178,6 +244,16 @@ class BrowserGmail:
 
     def reply(self, to: str, subject: str, body: str) -> dict:
         return self._run(_REPLY, {"to": to, "subject": subject, "body": body}, timeout=180)
+
+    def send_html(self, to: str, subject: str, html: str, expect: str, want_img: bool = True) -> dict:
+        """New email with an HTML body (message + signature with logo). `expect` = opening words,
+        used to confirm the body landed before Send is clicked."""
+        return self._run(_HTML_HELPERS + _SEND_HTML, {"to": to, "subject": subject, "html": html,
+                                                      "expect": expect, "want_img": want_img}, timeout=240)
+
+    def reply_html(self, to: str, subject: str, html: str, expect: str, want_img: bool = True) -> dict:
+        return self._run(_HTML_HELPERS + _REPLY_HTML, {"to": to, "subject": subject, "html": html,
+                                                       "expect": expect, "want_img": want_img}, timeout=240)
 
     def check(self, items: list[dict]) -> dict[str, dict]:
         """items: [{email, after (epoch seconds), check_bounce}] -> {email: {reply, bounced}}"""

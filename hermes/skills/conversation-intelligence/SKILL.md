@@ -12,7 +12,7 @@ Every message goes through the `draft_outreach` step, so the code checks run on 
 - It leads with them (something specific from research), says in a few words who he is, floats one idea and asks one easy question.
 - Trust comes from him as a person: the signature carries his name, his LinkedIn and the website. There are no links in the body.
 - No invented facts or numbers. Guesses are asked about, not stated. The case-study numbers stay blocked until he confirms them.
-- Nothing is sent. Drafts wait for his OK; sending comes in the email phase.
+- Nothing is sent without his yes to that exact draft (`draft_approve` with his words), then a send run. Emails carry the Daccotta logo in the signature.
 
 ## How to use it
 | Owner says | You do |

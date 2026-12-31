@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Paused: the next rounds will do nothing." if args.cmd == "pause" else "Resumed.")
         return 0
 
-    from .orchestrator import AGENTS, Locked, load_context, run_round
+    from .orchestrator import AGENTS, RETIRED, Locked, ctx_sheet_writes, load_context, run_round
 
     if args.cmd == "orchestrate":
         try:
@@ -154,14 +154,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "run":
-        if args.agent not in AGENTS and args.agent != "dedupe":
+        if args.agent in RETIRED:
+            print(f"{args.agent!r} is retired: research, proposals, drafts, sending and replies now run as steps "
+                  "(`daccotta plan`, or ask the Hermes orchestrator). Email goes out only as approved drafts.")
+            return 2
+        if args.agent not in AGENTS:
             print(f"unknown agent {args.agent!r}; choose from {', '.join(AGENTS)}")
             return 2
-        ctx, sheet, _ = load_context(use_sheet=not args.no_sheet, dry_run=True if args.dry_run else None)
+        ctx, sheet, _ = load_context(use_sheet=not args.no_sheet and ctx_sheet_writes(),
+                                     dry_run=True if args.dry_run else None)
         res = AGENTS[args.agent].run(ctx, args.batch or int(ctx.settings.get("pipeline.batch_size", 10)))
         ctx.db.log_run(args.agent, res.processed, res.ok, res.failed, "; ".join(res.notes))
-        if args.agent == "scout" and res.ok:
-            print("dedupe", AGENTS["dedupe"].run(ctx, 500))
         if sheet:
             sheet.push(ctx.db)
         print(args.agent, res)

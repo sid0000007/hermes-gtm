@@ -120,6 +120,41 @@ def full_text(body: str, kind: str, settings: Settings) -> str:
     return out.strip()
 
 
+def split_body(text: str, kind: str, settings: Settings) -> str:
+    """The message part of a stored draft (without signature and opt-out line)."""
+    sig = signature(settings, kind)
+    return text.split("\n\n" + sig)[0].strip() if sig and ("\n\n" + sig) in text else text.strip()
+
+
+def render_html(text: str, kind: str, settings: Settings) -> str:
+    """HTML version for sending: the message, a signature with the logo, and the opt-out line."""
+    from html import escape
+
+    snd, co = settings.get("sender") or {}, settings.get("company") or {}
+    msg = split_body(text, kind, settings)
+    paras = "".join(f'<p style="margin:0 0 12px 0">{escape(p, quote=False).replace(chr(10), "<br>")}</p>'
+                    for p in msg.split("\n\n") if p.strip())
+    links = []
+    if kind in CALENDLY_KINDS and co.get("calendly_url"):
+        links.append(f'<a href="{escape(co["calendly_url"])}">Book a time</a>')
+    if snd.get("linkedin"):
+        links.append(f'<a href="{escape(snd["linkedin"])}">LinkedIn</a>')
+    if co.get("website"):
+        site = re.sub(r"^https?://", "", co["website"]).rstrip("/")
+        links.append(f'<a href="{escape(co["website"])}">{escape(site)}</a>')
+    links = links[: int((settings.get("style") or {}).get("max_links", 2))]
+    logo = (f'<td style="padding-right:10px;vertical-align:middle"><img src="{escape(co["logo_url"])}" width="36" '
+            f'height="36" alt="{escape(str(co.get("name") or ""))}" style="display:block;border-radius:8px"></td>'
+            if co.get("logo_url") else "")
+    sig = (f'<table cellpadding="0" cellspacing="0" style="margin-top:16px;font-family:Arial,sans-serif;font-size:13px;'
+           f'color:#222"><tr>{logo}<td style="vertical-align:middle"><b>{escape(snd.get("full_name") or "")}</b><br>'
+           f'{" · ".join(links)}</td></tr></table>')
+    optout = ""
+    if kind in ("cold", "followup") and (line := (settings.get("sending") or {}).get("unsubscribe_line")):
+        optout = f'<p style="margin:16px 0 0 0;color:#888;font-size:12px">{escape(line, quote=False)}</p>'
+    return f'<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">{paras}{sig}{optout}</div>'
+
+
 # ---- context ---------------------------------------------------------------------------------
 def pack_context(lead_id: int, kind: str, extra: str = "") -> dict[str, Any]:
     from . import playbook

@@ -367,6 +367,19 @@ def draft_edit(draft_id: int, body: str = "", status: str = "", owner_said: str 
 
 
 @server.tool()
+def draft_approve(draft_id: int, owner_said: str) -> dict[str, Any]:
+    """Mark ONE draft as approved to send. Only when the owner has just seen this exact draft and clearly
+    said yes to it; pass his words in `owner_said`. Never approve on your own, in bulk, or from a
+    general instruction. Approved drafts go out with run_step("send")."""
+    try:
+        from .services.outbox import approve
+
+        return approve(draft_id, actor=f"owner via {ACTOR}", owner_said=owner_said)
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
+@server.tool()
 def draft_feedback(draft_id: int, rating: int, reason: str = "") -> dict[str, Any]:
     """Store the owner's rating of a draft (1-5) and why. Drafts rated 4-5 become voice examples for
     future drafts of the same kind."""

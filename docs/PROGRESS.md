@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 5 done (live study pending in Hermes) → Phase 6 next · **Overall:** ~60%
+**Current phase:** 6 built (live Gmail test pending in Hermes) → Phase 8 next · **Overall:** ~70%
 **Last updated:** 2026-12-31
 
 ## Completed
@@ -51,16 +51,18 @@
 
 - Phase 5 conversation intelligence: `services/conversation.py`: one `draft_message` for every kind (cold, followup, reply, objection, pricing, not_interested, meeting, linkedin_note); context packer (person, site facts, idea + its basis, proposal, thread); code checks (word limits: cold 50; no links in body; banned phrases; blocked case-study claims; numbers must be in context; no "!", emojis, bullets; one question; repeats of earlier messages); one retry, else `needs_edit`; personal signature (name, LinkedIn, website; Calendly only for replies/meetings; max 2 links); feedback 1–5 with 4–5 used as voice examples. `services/patterns.py`: read-only Reddit / Gmail / LinkedIn collectors (browser-harness, human pace, stop on walls), redaction before the model, abstract patterns to `data/style/patterns.json` + `workspace/research/outreach-patterns.md`. Steps `draft_outreach` (never sends) and `study_outreach`; MCP `drafts_list`, `draft_edit`, `draft_feedback` (25 tools); `conversation-intelligence` skill. Live: cold 46 words, follow-up 36 words, both passed first try, ~$0.0002 each.
 
-## Next: Phase 6 (email)
-1. Run `study_outreach` from Hermes (this terminal can't drive Chrome) and review the patterns
-2. Approve a draft → send from siddharthguptaatwork@gmail.com in Chrome (send-once, suppression, window, daily cap, `sending.enabled`)
-3. Inbox read → conversations/messages, reply/intent detection → `draft_outreach` reply kinds; opt-out → suppression
-4. Retire the legacy SQLite agents and sheet writer
+- Phase 6 email: `services/outbox.py`: owner approves one draft at a time with his words (`draft_approve`), `send` step sends approved drafts once each (atomic claim + dedupe hash), re-checks suppression, dry run while `sending.enabled` is false, sending window (Asia/Kolkata 10–17, weekdays), daily cap, gap between sends; failure before Send → retryable, after/unclear → `check_sent`, never retried. HTML body with the Daccotta logo (PNG hosted at brand.daccotta.com/email-logo.png), name, LinkedIn and site, opt-out line; Gmail compose gets the HTML inserted and checked (text + logo) before Send, then Sent is checked and the thread id saved. `services/inbox.py`: replies and bounces for our conversations, quoted text stripped, stored once, intent by rules then model (interested, meeting, question, pricing, objection, not interested, unsubscribe, out of office), stage moves, unsubscribe/bounce suppressed, answer drafted for the owner. Legacy SQLite email agents retired from the round and CLI; sheet never pushed. Website → brand.daccotta.com.
+
+## Next
+1. Live in Hermes (after restart): import the sheet; study outreach; draft → approve → send one real email to a test address with `sending.enabled: true`; reply to it; run inbox
+2. Phase 8: follow-up schedule (no reply after N days → follow-up draft), meeting detection → Calendly, intent → stage
+3. Phase 7: LinkedIn / Wellfound / Discord discovery (D17)
+4. Phase 9: end-to-end, failure drills, launchd services, backups
 
 ## Blockers / needs from user (deferred by choice until implementation is done)
 - Restart the Hermes app (Cmd+Q, reopen): its MCP server process dates from 18:54 and lacks the sheet and research tools; the Telegram allowlist (1028050391, the id that messaged the bot at 19:31) also loads on restart
 - First real read of the team's sheet happens in Hermes (this terminal can't read Chrome's DevToolsActivePort: macOS app-data protection)
-- Website in signatures is brand-daccotta.vercel.app until brand.daccotta.com DNS is live (`company.website`)
+- Sending is still switched off (`sending.enabled: false` in config/settings.yaml): flip it after the first live test
 - Pricing: proposals say "price not set yet" until the owner gives ranges (the orchestrator asks)
 - OpenRouter key is capped at $2 total; fine for testing, top up before researching many companies
 
@@ -83,3 +85,5 @@
 | 2026-12-31 | live research + proposal via MCP `run_step` (test DB, real DeepSeek) | pass; first try exposed a truncated answer (fixed: 15-fact cap, more room) and cached skips (fixed) |
 | 2026-12-31 | full suite after Phase 5 | 103 passed |
 | 2026-12-31 | live research → proposal → cold + follow-up drafts (test DB, real DeepSeek) | pass, 46 / 36 words, no rule violations |
+| 2026-12-31 | full suite after Phase 6 | 114 passed |
+| 2026-12-31 | rendered email with logo signature (headless Chrome screenshot) | pass |

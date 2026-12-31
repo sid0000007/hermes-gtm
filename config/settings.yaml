@@ -4,7 +4,8 @@
 
 company:
   name: Daccotta
-  website: https://brand-daccotta.vercel.app
+  website: https://brand.daccotta.com
+  logo_url: https://brand.daccotta.com/email-logo.png   # PNG: email apps block SVG
   calendly_url: "https://calendly.com/siddharthguptaatwork/30min"
   pitch: >
     Daccotta is an agentic implementation company. We ideate, design, build and scale
