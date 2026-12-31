@@ -126,6 +126,39 @@ def _proposal(lead_ids: list[int] | None = None, lead_id: int | None = None, ran
     return out
 
 
+def _draft_outreach(lead_id: int | None = None, lead_ids: list[int] | None = None, kind: str = "cold",
+                    note: str = "", limit: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
+    from .conversation import draft_message, leads_to_draft
+
+    ids = list(lead_ids or ([lead_id] if lead_id else []))
+    if not ids:
+        with session_scope() as s:
+            n = limit if limit is not None else playbook.value(s, "research_per_run")
+            if n is None:
+                return {"needs_input": "research_per_run", "question": playbook.FIELDS["research_per_run"].question}
+            ids = leads_to_draft(s, int(n))
+        if not ids:
+            return {"drafts": [], "note": "no leads with a proposal and a contact are waiting for a first email"}
+    drafts, skipped, failed = [], [], []
+    for lid in ids:
+        try:
+            r = draft_message(int(lid), kind, note=note, actor=actor)
+            (skipped if "skipped" in r else drafts).append(r)
+        except Exception as e:  # noqa: BLE001
+            failed.append({"lead_id": lid, "error": f"{type(e).__name__}: {str(e)[:300]}"})
+            if type(e).__name__ == "BudgetExceeded":
+                break
+    return {"drafts": drafts, "skipped": skipped, "failed": failed,
+            "note": "Nothing was sent. Each draft waits for the owner's OK."}
+
+
+def _study_outreach(sources: list[str] | None = None, limit: int | None = None,
+                    actor: str = "orchestrator") -> dict[str, Any]:
+    from .patterns import study
+
+    return study(sources, limit)
+
+
 def _shortlist(size: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
     with session_scope() as s:
         n = size or playbook.value(s, "shortlist_size")
@@ -168,8 +201,15 @@ STEPS: dict[str, Step] = {s.name: s for s in [
          {"lead_id": "optional; default = best researched leads without a proposal",
           "rank": "which opportunity (1 = top)", "refresh": "true to draft a new version"},
          _proposal, _needs_openrouter, phase=4),
-    Step("draft_outreach", "Write outreach drafts for the owner to approve.", "autonomy_outreach",
-         {"lead_id": "which lead"}, None, phase=5),
+    Step("draft_outreach", "Write a short message in the owner's voice (cold, followup, reply, objection, "
+         "pricing, not_interested, meeting, linkedin_note), checked by code. Never sends.", "autonomy_outreach",
+         {"lead_id": "optional; default = leads with a proposal and a contact, no first email yet",
+          "kind": "cold (default) / followup / reply / objection / pricing / not_interested / meeting / linkedin_note",
+          "note": "optional instruction from the owner for this message"}, _draft_outreach, _needs_openrouter, phase=5),
+    Step("study_outreach", "Read how others reach out (Reddit threads, the owner's marketing emails and LinkedIn "
+         "messages), read-only in the owner's Chrome, and update the style patterns. Personal details removed.",
+         "autonomy_outreach", {"sources": "reddit / gmail / linkedin (default all)", "limit": "items per source"},
+         _study_outreach, _browser_ready, phase=5),
     Step("inbox", "Read the inbox, spot replies and draft answers.", "autonomy_outreach", {}, None, phase=6),
 ]}
 
@@ -199,5 +239,6 @@ def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "o
                                                                    "ok", "failed", "needs_input", "cost_usd")}
                    | ({"researched": len(result["researched"])} if isinstance(result.get("researched"), list) else {})
                    | ({"proposals": len(result["proposals"])} if isinstance(result.get("proposals"), list) else {})
+                   | ({"drafts": len(result["drafts"])} if isinstance(result.get("drafts"), list) else {})
                    | ({"failed": len(result["failed"])} if isinstance(result.get("failed"), list) else {}))
     return result

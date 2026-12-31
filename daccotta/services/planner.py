@@ -130,6 +130,20 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
         add("ask_owner", "Proposals need your price ranges before they can go out.", topic="playbook", key="pricing",
             question=playbook.FIELDS["pricing"].question)
 
+    from .conversation import leads_to_draft
+
+    to_draft = len(leads_to_draft(s, 1000))
+    if to_draft and pb.get("research_per_run"):
+        n = min(to_draft, pb["research_per_run"])
+        blocked = STEPS["draft_outreach"].blocked_reason()
+        if blocked:
+            add("blocked", f"{to_draft} lead(s) have a proposal and a contact, but drafting is {blocked}.",
+                step="draft_outreach")
+        else:  # outreach autonomy is locked to "ask"
+            add("ask_owner", f"{to_draft} lead(s) are ready for a first email. May I draft {n} for you to review? "
+                             "Nothing gets sent without your OK.", step="draft_outreach", topic="permission",
+                params={"limit": n})
+
     targets = pb.get("weekly_targets") or {}
     week = st["this_week"]
     short = "new_leads" in targets and week["new_leads"] < targets["new_leads"]

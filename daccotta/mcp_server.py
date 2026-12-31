@@ -306,6 +306,78 @@ def impact_numbers(lead_id: int, numbers: dict[str, float], owner_said: str = ""
         return _err(e)
 
 
+@server.tool()
+def drafts_list(status: str = "pending", lead_id: int | None = None, limit: int = 20) -> dict[str, Any]:
+    """Message drafts waiting for the owner (status pending), or needs_edit / approved / sent / rejected.
+    Each has to, subject, the full text (with signature), word count and any check problems."""
+    try:
+        from sqlalchemy import select as _select
+
+        from .crm.models import Draft
+        from .services.conversation import words
+
+        with session_scope() as s:
+            q = _select(Draft).where(Draft.status == status)
+            if lead_id:
+                q = q.where(Draft.lead_id == lead_id)
+            rows = s.scalars(q.order_by(Draft.id.desc()).limit(limit)).all()
+            return {"drafts": [{"draft_id": d.id, "lead_id": d.lead_id,
+                                "company": repo.get_lead(s, d.lead_id).company.name if d.lead_id else None,
+                                "kind": d.kind, "to": d.to_address, "subject": d.subject, "text": d.body,
+                                "words": words(d.body.split("\n\n")[0]), "problems": d.error, "rating": d.rating}
+                               for d in rows]}
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
+@server.tool()
+def draft_edit(draft_id: int, body: str = "", status: str = "", owner_said: str = "") -> dict[str, Any]:
+    """Change a draft the owner commented on: new `body` (message only; signature is kept and the
+    rules are re-checked), and/or status "rejected". Approving and sending come with the email phase."""
+    try:
+        from .config import Settings
+        from .crm.models import Draft
+        from .services.conversation import check_draft, full_text, pack_context
+
+        settings = Settings.load()
+        with session_scope() as s:
+            d = s.get(Draft, draft_id)
+            if d is None:
+                return {"error": f"draft {draft_id} not found"}
+            if d.status in ("sent", "approved"):
+                return {"error": f"draft {draft_id} is already {d.status}"}
+            lead_id, kind = d.lead_id, d.kind
+        problems: list[str] = []
+        if body:
+            ctx = pack_context(lead_id, kind, owner_said)
+            problems = check_draft(body, kind, ctx["context"] + " " + owner_said + " " + body, settings,
+                                   previous=ctx["previous"])
+        with session_scope() as s:
+            d = s.get(Draft, draft_id)
+            if body:
+                d.body, d.error = full_text(body, kind, settings), "; ".join(problems) or None
+                d.status = "needs_edit" if problems else "pending"
+            if status == "rejected":
+                d.status = "rejected"
+            repo.audit(s, ACTOR, "draft_edit", "draft", draft_id,
+                       after={"status": d.status, "owner_said": owner_said[:300]})
+            return {"draft_id": draft_id, "status": d.status, "problems": problems, "text": d.body}
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
+@server.tool()
+def draft_feedback(draft_id: int, rating: int, reason: str = "") -> dict[str, Any]:
+    """Store the owner's rating of a draft (1-5) and why. Drafts rated 4-5 become voice examples for
+    future drafts of the same kind."""
+    try:
+        from .services.conversation import record_feedback
+
+        return record_feedback(draft_id, rating, reason, actor=f"owner via {ACTOR}")
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
 # ---- orchestrator (playbook, planning, steps, schedule) -------------------------------
 @server.tool()
 def playbook_get() -> dict[str, Any]:

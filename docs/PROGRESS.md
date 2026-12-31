@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 4 done → Phase 5 next · **Overall:** ~50%
+**Current phase:** 5 done (live study pending in Hermes) → Phase 6 next · **Overall:** ~60%
 **Last updated:** 2026-12-31
 
 ## Completed
@@ -49,14 +49,18 @@
 
 - Phase 4 proposals: `services/proposal.py`: top opportunity → small first project (problem with its basis, solution, Mermaid flow drawn by code, pieces, integrations, 2–4 phases with week ranges, assumptions, risks, questions, free first step + Calendly). Code strips result numbers (%, money, "3x", hours saved); guesses are labelled; price only from the owner's `pricing` (else "price not set yet"); impact only from real numbers (`impact_numbers` tool). `proposal` step, `proposal_get` + `impact_numbers` MCP tools (22 tools); planner asks for prices once proposals are possible. Skipped jobs are no longer cached. Live: plausible.io proposal, 5–8 weeks, $0.0007.
 
-## Next: Phase 5 (conversation intelligence)
-1. Reddit threads read through browser-harness in Hermes (D16): how people ask for help, object, reply
-2. Owner's inbound marketing email + LinkedIn messages (D20): patterns only, nothing personal in the repo
-3. Style guide (`docs/research/outreach-patterns.md`) + a code validator for drafts (≤ 50 words, ≤ 2 links, banned phrases)
+- Phase 5 conversation intelligence: `services/conversation.py`: one `draft_message` for every kind (cold, followup, reply, objection, pricing, not_interested, meeting, linkedin_note); context packer (person, site facts, idea + its basis, proposal, thread); code checks (word limits: cold 50; no links in body; banned phrases; blocked case-study claims; numbers must be in context; no "!", emojis, bullets; one question; repeats of earlier messages); one retry, else `needs_edit`; personal signature (name, LinkedIn, website; Calendly only for replies/meetings; max 2 links); feedback 1–5 with 4–5 used as voice examples. `services/patterns.py`: read-only Reddit / Gmail / LinkedIn collectors (browser-harness, human pace, stop on walls), redaction before the model, abstract patterns to `data/style/patterns.json` + `workspace/research/outreach-patterns.md`. Steps `draft_outreach` (never sends) and `study_outreach`; MCP `drafts_list`, `draft_edit`, `draft_feedback` (25 tools); `conversation-intelligence` skill. Live: cold 46 words, follow-up 36 words, both passed first try, ~$0.0002 each.
+
+## Next: Phase 6 (email)
+1. Run `study_outreach` from Hermes (this terminal can't drive Chrome) and review the patterns
+2. Approve a draft → send from siddharthguptaatwork@gmail.com in Chrome (send-once, suppression, window, daily cap, `sending.enabled`)
+3. Inbox read → conversations/messages, reply/intent detection → `draft_outreach` reply kinds; opt-out → suppression
+4. Retire the legacy SQLite agents and sheet writer
 
 ## Blockers / needs from user (deferred by choice until implementation is done)
 - Restart the Hermes app (Cmd+Q, reopen): its MCP server process dates from 18:54 and lacks the sheet and research tools; the Telegram allowlist (1028050391, the id that messaged the bot at 19:31) also loads on restart
 - First real read of the team's sheet happens in Hermes (this terminal can't read Chrome's DevToolsActivePort: macOS app-data protection)
+- Website in signatures is brand-daccotta.vercel.app until brand.daccotta.com DNS is live (`company.website`)
 - Pricing: proposals say "price not set yet" until the owner gives ranges (the orchestrator asks)
 - OpenRouter key is capped at $2 total; fine for testing, top up before researching many companies
 
@@ -77,3 +81,5 @@
 | 2026-12-31 | live research via MCP `run_step` + `research_get` (test DB, real DeepSeek, plausible.io) | pass, $0.002 |
 | 2026-12-31 | full suite after Phase 4 | 82 passed |
 | 2026-12-31 | live research + proposal via MCP `run_step` (test DB, real DeepSeek) | pass; first try exposed a truncated answer (fixed: 15-fact cap, more room) and cached skips (fixed) |
+| 2026-12-31 | full suite after Phase 5 | 103 passed |
+| 2026-12-31 | live research → proposal → cold + follow-up drafts (test DB, real DeepSeek) | pass, 46 / 36 words, no rule violations |

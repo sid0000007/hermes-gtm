@@ -115,6 +115,43 @@ research:
 sheet:
   allow_writes: false
 
+# Who the emails come from. Trust is built as a person, not a brand (D20).
+sender:
+  name: Siddharth
+  full_name: Siddharth Gupta
+  intro: "I run Daccotta, a small studio building AI agents and apps"   # one honest line; edit freely
+  linkedin: https://www.linkedin.com/in/siddharthgupta007
+
+# Conversation intelligence (Phase 5): rules every draft must pass, checked by code.
+style:
+  version: "v1"
+  max_links: 2                 # signature links count
+  max_words: {cold: 50, followup: 40, reply: 90, objection: 70, pricing: 70, not_interested: 30, meeting: 60,
+              linkedin_note: 45}
+  banned_phrases: [
+    "hope this email finds you", "hope you're doing well", "hope you are doing well", "hope you're well",
+    "came across your profile", "i wanted to reach out", "reaching out to", "just following up", "just bumping",
+    "bumping this", "touch base", "circle back", "synergy", "leverage", "game-changer", "game changer",
+    "revolutionize", "revolutionise", "cutting-edge", "cutting edge", "world-class", "best-in-class",
+    "15 minutes of your time", "quick call", "no strings attached", "streamline", "unlock", "supercharge",
+    "seamless", "fast-paced", "take your business to the next level", "dear sir", "esteemed", "kindly",
+    "as an ai", "i noticed that you", "i'd love to pick your brain", "win-win", "guaranteed"]
+  blocked_claims: ["60% less", "12 hrs", "12 hours saved", "35% fewer"]   # case-study numbers not yet confirmed (D9)
+
+# Studying how others reach out (Phase 5): read-only, through browser-harness in Hermes.
+style_study:
+  reddit_queries:
+    - {sub: sales, q: "cold email that worked"}
+    - {sub: Entrepreneur, q: "cold email reply"}
+    - {sub: startups, q: "cold outreach"}
+    - {sub: smallbusiness, q: "agency cold email"}
+    - {sub: SaaS, q: "cold email response rate"}
+  reddit_threads_per_query: 3
+  gmail_queries: ["category:promotions newer_than:120d", "in:inbox -from:me -category:social newer_than:120d"]
+  gmail_threads_per_query: 15
+  linkedin_threads: 15
+  delay_seconds: [4, 9]        # random pause between pages, human pace
+
 models:
   default: deepseek/deepseek-v4.1-flash
   # Per-agent override, e.g. try Haiku for the email writer:

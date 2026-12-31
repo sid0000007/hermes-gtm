@@ -79,6 +79,17 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | guards | no research → skipped; price text without numbers rejected; skip not cached |
 | step + planner | asks permission and prices; not proposed again once drafted |
 
+## Phase 5 cases (tests/test_conversation.py)
+| Case | Expectation |
+|---|---|
+| checks | good 50-word email passes; too long, banned phrase, "!", invented number, link in body, bullets, no question, several questions, blocked case-study claim, repeat of an earlier message are all caught |
+| signature | name + LinkedIn + website; opt-out on cold; Calendly only on meeting/reply kinds; max 2 links |
+| draft | bad first draft → retry with the problems listed → passes; context includes site facts and the idea; saved pending; stage → outreach_pending_approval |
+| failures | still failing → needs_edit, stage unchanged; suppressed contact → skipped |
+| feedback | rating 4–5 becomes a voice example in the next prompt; invalid rating rejected |
+| step | needs the owner's OK; returns "Nothing was sent" |
+| study | redaction removes emails, phones, links, handles, usernames before the model and from saved patterns; collectors contain no typing, clicking, posting or CAPTCHA solving |
+
 ## Regression
 | Date | Total | Result |
 |---|---|---|
@@ -88,3 +99,4 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | 2026-12-31 | 67 | all pass (+ 6 sheet sync, + 4 Hermes scanner) |
 | 2026-12-31 | 74 | all pass (+ 7 research) |
 | 2026-12-31 | 82 | all pass (+ 8 proposal) |
+| 2026-12-31 | 103 | all pass (+ 21 conversation, + 1 Hermes scanner for the new skill) |

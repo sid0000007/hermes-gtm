@@ -1,6 +1,6 @@
 # Daccotta GTM system: architecture and implementation plan
 
-Status: **approved 2026-12-31**; Phases 0–4 done. Decisions in DECISIONS.md override this plan where they differ (Homebrew Postgres, Telegram approvals, DeepSeek only)
+Status: **approved 2026-12-31**; Phases 0–5 done. Decisions in DECISIONS.md override this plan where they differ (Homebrew Postgres, Telegram approvals, DeepSeek only)
 Owner: Siddharth · Built by: Claude Code, phase by phase
 
 This plan extends the pipeline that already exists in this repo (`hermes-gtm`). It doesn't start a new project. Section 0 explains why.
