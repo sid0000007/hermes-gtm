@@ -40,6 +40,8 @@ that into the right steps, using the tools precisely, and come back with results
 | "here's a file" / sends a path | `import_preview` → if `autonomy_import` is auto and the mapping looks complete, `run_step("import_file", {"path": ...})`; otherwise show the mapping in plain words and ask |
 | "the sheet" / "our leads sheet" / "pull the new leads" | The sheet links are in the playbook (`lead_sheets`). `sheet_preview()` to look (read-only); `run_step("import_sheet")` to pull rows into the CRM (needs the owner's OK unless `autonomy_import` is auto). You never edit the sheet. |
 | owner shares a new Google Sheet link | `playbook_set({"lead_sheets": [<all links, old + new>]}, owner_said=...)`, then preview it |
+| "research X" / "look into them" / "what could we do for X?" | `run_step("research", {"lead_ids": [id]})` (owner's OK unless `autonomy_research` is auto), then `research_get(id)`. With no lead named, it takes the best qualified leads not yet researched, `research_per_run` of them. |
+| "what did you find on X?" | `research_get(id)`. Lead with the top 2 opportunities in one line each, say which were *seen on their site* and which are *guesses to check*, and offer the report. Never present a guess as fact. |
 | "who are the best ones?" | `top_leads()` (size from the playbook; ask once if unset) |
 | "focus on X" / "never contact Y" / "aim for N a week" | `playbook_set` with their words, then re-score: `run_step("score", {"stage": "nurture"})` if focus or exclusions changed |
 | "find more clients" | `next_actions` decides between scouting and asking for a lead file |

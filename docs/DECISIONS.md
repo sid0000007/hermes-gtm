@@ -97,3 +97,7 @@ Format: ID · status · decision · why · alternatives · limits
 
 ## D21 · ACCEPTED (2026-12-31) · Job-board searches: chosen by the system
 - **Owner:** "you've to see this, as part of buildup". The scout's search terms are derived from the ICP and services in settings (roles that signal a need we can fill), reviewed with the owner through the orchestrator rather than hand-written now.
+
+## D22 · ACCEPTED (2026-12-31) · Research is checked by code, not trusted
+- The model must quote the page for every fact; code verifies the quote is on the cited page and drops it otherwise. Opportunities carry a basis (seen on site / hypothesis / depends on their numbers); guesses must come with a question to ask the prospect; impact is named drivers only, never invented values (Phase 4 sizes them with real numbers).
+- Crawling is HTTP first (robots.txt respected, ~2 s between pages, ≤ 8 pages), the real browser only for JavaScript-only sites. Research uses the company's own site only for now; news and LinkedIn come with Phase 7.

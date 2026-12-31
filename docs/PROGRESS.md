@@ -1,6 +1,6 @@
 # Progress
 
-**Current phase:** 2 + orchestrator done → Phase 3 next · **Overall:** ~30%
+**Current phase:** 3 done → Phase 4 next · **Overall:** ~40%
 **Last updated:** 2026-12-31
 
 ## Completed
@@ -44,18 +44,19 @@
 
 - Google Sheet sync (read-only): `import_sheet` step, `sheet_preview` tool, playbook `lead_sheets` + `sheet_sync_every_hours`, planner proposes the sync; legacy sheet writes off. 63 tests pass. Live read not yet verified (needs the Hermes app restarted; see blockers).
 
-## Next: Phase 3 (company research)
-1. Site fetcher (home, about, product, pricing, careers, blog) → evidence rows, robots.txt respected
-2. Signal extraction (hiring, funding, launches, tech hints)
-3. Research synthesis with claim classes; validator rejects uncited facts (DeepSeek via OpenRouter, budget-capped)
-4. 3–5 ranked opportunities per company; `report.md` in `workspace/prospects/<slug>/`
-5. `company-research` skill + MCP tools; re-score after research
+- Phase 3 company research: `services/research.py` (crawler with robots.txt, keyword page picking, browser fallback for JS sites; rule signals from loaded assets, not mentions; DeepSeek synthesis; validator keeps only facts whose quote is on the cited page, downgrades unsupported observations, drops unchecked guesses; evidence/report/opportunities stored; report.md in `workspace/prospects/<slug>/`; stage round-trip and re-score). `research` step + `research_get` MCP tool (20 tools); planner counts only unresearched leads. Live: plausible.io, 18 checked facts, 5 opportunities, $0.002.
+- Hermes context scanner: our persona had tripped Hermes' "c2_heartbeat" filter ("check-in with") and was being ignored; reworded, and a test now runs Hermes' own scanner on persona + skills.
+
+## Next: Phase 4 (solution and proposal)
+1. Pick the top opportunity per researched lead; scope (what we build, phases, timeline), a price range from settings, and the questions that validate it
+2. Impact estimate only from the drivers research named, with the owner's or prospect's numbers; otherwise shown as "needs your numbers"
+3. Proposal doc (markdown → shareable page later) + `proposal` step + MCP tools; stage → proposal_prepared
+4. Email-style research for Phase 6 (D20) can run in parallel in Hermes' browser
 
 ## Blockers / needs from user (deferred by choice until implementation is done)
-- OPENROUTER_API_KEY in `.env` and in `~/.hermes/profiles/daccotta/.env` (the orchestrator profile)
-- Telegram bot token + numeric user id in `~/.hermes/profiles/daccotta/.env`, then `hermes -p daccotta gateway start`
-- Hermes chat via MCP can't be tested end to end until the key is in (the MCP server itself is verified over stdio)
-- Phase 3 research synthesis needs the OpenRouter key for live runs; tests use a fake model
+- Restart the Hermes app (Cmd+Q, reopen): its MCP server process dates from 18:54 and lacks the sheet and research tools; the Telegram allowlist (1028050391, the id that messaged the bot at 19:31) also loads on restart
+- First real read of the team's sheet happens in Hermes (this terminal can't read Chrome's DevToolsActivePort: macOS app-data protection)
+- OpenRouter key is capped at $2 total; fine for testing, top up before researching many companies
 
 ## Test results
 | Date | Suite | Result |
@@ -69,3 +70,6 @@
 | 2026-12-31 | full suite after orchestrator | 57 passed |
 | 2026-12-31 | 18 MCP tools listed + next_actions over stdio | pass |
 | 2026-12-31 | live orchestrator chat (`hermes -p daccotta -z`), read-only, real CRM | pass after persona tightening (no repo talk, one question) |
+| 2026-12-31 | full suite after sheet sync + Hermes scanner test | 67 passed |
+| 2026-12-31 | full suite after Phase 3 | 74 passed |
+| 2026-12-31 | live research via MCP `run_step` + `research_get` (test DB, real DeepSeek, plausible.io) | pass, $0.002 |

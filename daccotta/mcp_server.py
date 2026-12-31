@@ -225,6 +225,46 @@ def sheet_preview(url: str = "", tabs: list[str] | None = None) -> dict[str, Any
         return _err(e)
 
 
+@server.tool()
+def research_get(lead_id: int) -> dict[str, Any]:
+    """The latest research on a lead's company: summary, checked facts with their sources, ranked
+    opportunities (each labelled seen-on-site / hypothesis / depends-on-their-numbers), open questions
+    and the report file. To research, use run_step("research", {"lead_ids": [...]})."""
+    try:
+        from sqlalchemy import select as _select
+
+        from .crm.models import Evidence, Opportunity, ResearchReport
+        from .services.research import LABEL, prospects_dir, slug
+
+        with session_scope() as s:
+            lead = repo.get_lead(s, lead_id)
+            if lead is None:
+                return {"error": f"lead {lead_id} not found"}
+            rep = s.scalar(_select(ResearchReport).where(ResearchReport.company_id == lead.company_id)
+                           .order_by(ResearchReport.version.desc()))
+            if rep is None:
+                return {"lead_id": lead_id, "company": lead.company.name, "researched": False}
+            opps = s.scalars(_select(Opportunity).where(Opportunity.report_id == rep.id)
+                             .order_by(Opportunity.priority)).all()
+            urls = {e.id: e.url for e in s.scalars(_select(Evidence).where(Evidence.company_id == lead.company_id))}
+            facts = [f for f in rep.facts if "claim" in f]
+            meta = next((f for f in rep.facts if "open_questions" in f), {})
+            return {"lead_id": lead_id, "company": lead.company.name, "researched": True, "version": rep.version,
+                    "status": rep.status, "at": rep.created_at.isoformat(), "cost_usd": rep.cost_usd,
+                    "summary": lead.company.description,
+                    "facts": [{"claim": f["claim"], "quote": f["quote"], "source": f["url"]} for f in facts],
+                    "opportunities": [{"rank": o.priority, "title": o.title, "description": o.description,
+                                       "basis": LABEL.get(o.claim_class, o.claim_class),
+                                       "ask_them": o.impact_inputs.get("validation_question"),
+                                       "to_size_it": o.impact_inputs.get("drivers"),
+                                       "impact": o.impact_inputs.get("impact"), "fit": o.impact_inputs.get("fit"),
+                                       "sources": [urls.get(e) for e in o.evidence_ids]} for o in opps],
+                    "open_questions": meta.get("open_questions", []),
+                    "report_file": str(prospects_dir() / slug(lead.company.name) / "report.md")}
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
 # ---- orchestrator (playbook, planning, steps, schedule) -------------------------------
 @server.tool()
 def playbook_get() -> dict[str, Any]:

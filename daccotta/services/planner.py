@@ -95,10 +95,12 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
     if counts.get(str(Stage.NEW), 0):
         add("run", f"{counts[str(Stage.NEW)]} new lead(s) haven't been scored yet.", step="score")
 
-    qualified = counts.get(str(Stage.QUALIFIED), 0)
+    from .research import leads_to_research
+
+    qualified = len(leads_to_research(s, 1000))  # qualified and not yet researched
     research = STEPS["research"]
     if qualified and pb.get("research_per_run") is None:
-        add("ask_owner", "There are qualified leads to research, but you haven't said how many to research per run.",
+        add("ask_owner", f"{qualified} qualified lead(s) are waiting for research, but you haven't said how many to research per run.",
             topic="playbook", key="research_per_run", question=playbook.FIELDS["research_per_run"].question)
     elif qualified and pb.get("research_per_run"):
         if research.blocked_reason():

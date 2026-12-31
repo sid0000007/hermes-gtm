@@ -50,9 +50,30 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | MCP orchestrator tools | as expected | pass |
 | Profile distribution generated for this machine; check-in job replace/remove only touches our job | as expected | pass |
 
+## Sheet sync cases (tests/test_sheet_import.py)
+| Case | Expectation |
+|---|---|
+| reader script | contains no typing, clicking or pasting; bad links rejected |
+| preview / import | lead tabs only (legacy + empty skipped), blank rows ignored, duplicates merged, re-sync adds nothing |
+| step + planner | uses playbook links, needs the owner's OK, asks the re-sync interval only after a first sync |
+| legacy writer | refuses to write while `sheet.allow_writes` is false |
+
+## Phase 3 cases (tests/test_research.py, tests/test_hermes_context.py)
+| Case | Expectation |
+|---|---|
+| link picking | same site only, keyword pages, no files or social links |
+| tech signals | from loaded scripts / generator tag / contact links, never from text that mentions a product |
+| validator | invented quote dropped; whitespace and curly quotes tolerated; unsupported observation → hypothesis; guess without a question dropped |
+| end to end (fake web + fake model) | robots.txt respected; evidence, signals, report, 3 opportunities saved; stage back to qualified; re-scored; report.md has labels; second run = v2 without duplicate evidence |
+| failure | site down → error, stage restored; no website → skipped |
+| step | needs research_per_run and the owner's OK; best-scored first; same lead same day is a cached job |
+| Hermes scanner | persona and every skill pass Hermes' own prompt-injection scanner |
+
 ## Regression
 | Date | Total | Result |
 |---|---|---|
 | 2026-12-31 | 33 | all pass (17 legacy pipeline + 16 CRM) |
 | 2026-12-31 | 46 | all pass (17 legacy + 16 CRM + 13 intake) |
 | 2026-12-31 | 57 | all pass (+ 11 orchestrator) |
+| 2026-12-31 | 67 | all pass (+ 6 sheet sync, + 4 Hermes scanner) |
+| 2026-12-31 | 74 | all pass (+ 7 research) |

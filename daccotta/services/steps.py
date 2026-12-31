@@ -92,6 +92,21 @@ def _browser_ready() -> str | None:
     return None if Path(bh).exists() else "browser-harness isn't installed"
 
 
+def _research(lead_ids: list[int] | None = None, limit: int | None = None, refresh: bool = False,
+              actor: str = "orchestrator") -> dict[str, Any]:
+    from .research import leads_to_research, research_many
+
+    if not lead_ids:
+        with session_scope() as s:
+            n = limit if limit is not None else playbook.value(s, "research_per_run")
+            if n is None:
+                return {"needs_input": "research_per_run", "question": playbook.FIELDS["research_per_run"].question}
+            lead_ids = leads_to_research(s, int(n))
+        if not lead_ids:
+            return {"researched": [], "note": "no qualified leads are waiting for research"}
+    return research_many([int(i) for i in lead_ids], refresh=refresh, actor=actor)
+
+
 def _shortlist(size: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
     with session_scope() as s:
         n = size or playbook.value(s, "shortlist_size")
@@ -124,8 +139,11 @@ STEPS: dict[str, Step] = {s.name: s for s in [
          {"size": "optional; defaults to the playbook's shortlist_size"}, _shortlist),
     Step("scout", "Search the saved job boards in Chrome for companies hiring for work we do.", None, {},
          _scout, _scout_ready),
-    Step("research", "Research a lead's company website and find 3-5 opportunities.", "autonomy_research",
-         {"lead_ids": "which leads"}, None, phase=3),
+    Step("research", "Read a lead's company website, keep only facts quoted from it, find 3-5 opportunities, "
+         "write a report and re-score.", "autonomy_research",
+         {"lead_ids": "optional; default = the best qualified leads not yet researched",
+          "limit": "optional; default = the playbook's research_per_run", "refresh": "true to redo a researched lead"},
+         _research, _needs_openrouter, phase=3),
     Step("proposal", "Prepare a solution proposal with diagrams and impact numbers.", "autonomy_proposals",
          {"lead_id": "which lead"}, None, phase=4),
     Step("draft_outreach", "Write outreach drafts for the owner to approve.", "autonomy_outreach",
@@ -156,5 +174,7 @@ def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "o
     with session_scope() as s:
         repo.audit(s, actor, "run_step", "step", None, before={"step": name, "params": params or {}},
                    after={k: v for k, v in result.items() if k in ("scored", "qualified", "leads_created", "leads_existing", "count",
-                                                                   "ok", "failed", "needs_input")})
+                                                                   "ok", "failed", "needs_input", "cost_usd")}
+                   | ({"researched": len(result["researched"])} if isinstance(result.get("researched"), list) else {})
+                   | ({"failed": len(result["failed"])} if isinstance(result.get("failed"), list) else {}))
     return result

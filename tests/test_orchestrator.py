@@ -62,6 +62,7 @@ def test_planner_walks_the_pipeline(crm, files, monkeypatch):  # noqa: F811
     monkeypatch.setattr(steps.STEPS["scout"], "check", lambda: None)
     assert any(a.get("step") == "scout" and a["kind"] == "run" for a in _actions()), "can scout -> scouts"
     monkeypatch.setattr(steps.STEPS["scout"], "check", lambda: "no key")
+    monkeypatch.setattr(steps.STEPS["research"], "check", lambda: None)
     first = _actions()
     assert any(a.get("topic") == "more_leads" for a in first), "can't scout -> asks for a lead file"
     assert any(a.get("key") == "goal" for a in first)
@@ -79,8 +80,11 @@ def test_planner_walks_the_pipeline(crm, files, monkeypatch):  # noqa: F811
 
     _pb(research_per_run=3)
     acts = _actions()
-    blocked = [a for a in acts if a.get("step") == "research"]
-    assert blocked[0]["kind"] == "blocked" and "phase 3" in blocked[0]["why"], "honest about what isn't built"
+    res = [a for a in acts if a.get("step") == "research"]
+    assert res[0]["kind"] == "ask_owner" and "May I research the top 3" in res[0]["why"], "asks before spending"
+    _pb(autonomy_research="auto")
+    res = [a for a in _actions() if a.get("step") == "research"]
+    assert res[0]["kind"] == "run" and res[0]["params"] == {"limit": 3}
 
     _pb(weekly_targets={"new_leads": 50})
     acts = _actions()
@@ -98,7 +102,8 @@ def test_status_reports_targets_and_steps(crm, files):  # noqa: F811
         st = planner.status(s)
     assert st["this_week"]["new_leads"] == 5 and st["targets"]["new_leads"]["on_track"]
     assert st["targets"]["qualified"]["this_week"] >= 1 and not st["targets"]["qualified"]["on_track"]
-    assert st["steps"]["score"]["available"] and not st["steps"]["research"]["available"]
+    assert st["steps"]["score"]["available"] and not st["steps"]["proposal"]["available"]
+    assert "phase 4" in st["steps"]["proposal"]["blocked_by"], "honest about what isn't built"
 
 
 # ---- steps and permissions -----------------------------------------------------------
@@ -113,7 +118,7 @@ def test_steps_respect_autonomy(crm, files):  # noqa: F811
     with pytest.raises(StepError, match="unknown step"):
         run_step("launch_rockets")
     with pytest.raises(StepError, match="not built yet"):
-        run_step("research", {"lead_ids": [1]}, owner_approved=True)
+        run_step("proposal", {"lead_id": 1}, owner_approved=True)
 
 
 def test_shortlist_uses_playbook_not_a_constant(crm, files):  # noqa: F811
