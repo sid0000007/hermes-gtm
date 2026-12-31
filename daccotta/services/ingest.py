@@ -58,6 +58,9 @@ FIELDS: dict[str, list[str]] = {
     "source_url": ["source", "source url", "link", "job url", "posting url", "job link", "listing url"],
     "tech": ["technologies", "tech stack", "tools", "stack", "technology"],
     "notes": ["notes", "comments", "remarks", "note"],
+    # what the company is hiring for (job-board / freelance sheets): becomes a dated hiring signal
+    "hiring_role": ["role title", "hiring for", "opening", "job opening", "vacancy", "gig", "job", "requirement",
+                    "posting title", "job title posted"],
 }
 _EMPTY = {"", "n/a", "na", "-", "--", "null", "none", "nil", "unknown", "#n/a"}
 
@@ -87,6 +90,10 @@ def detect_mapping(headers: list[str]) -> dict[str, str]:
             if h not in used and any(len(s) > 3 and re.search(rf"\b{re.escape(s)}\b", n) for s in syns):
                 mapping[fld], _ = h, used.add(h)
                 break
+    # A "role"/"title" column in a sheet with no person in it is the job being hired for, not a contact's title.
+    person = {"contact_name", "first_name", "last_name", "email", "contact_linkedin"}
+    if "title" in mapping and "hiring_role" not in mapping and not person & mapping.keys():
+        mapping["hiring_role"] = mapping.pop("title")
     # A bare "Name" column: the person if there's a company column, otherwise the company.
     for h, n in normed.items():
         if h not in used and n == "name":
@@ -328,8 +335,28 @@ def import_record(s: Session, rec: dict[str, Any], *, source: str, source_url: s
                                               batch=batch, actor=actor)
     if rec.get("notes"):
         repo.add_note(s, lead, rec["notes"], author=actor)
+    if rec.get("hiring_role"):
+        extra = rec.get("_extra") or {}
+        summary = "; ".join(f"{k}: {v}" for k, v in extra.items() if k.lower() in ("rate", "budget", "platform",
+                                                                                   "apply method", "location"))
+        hiring_signal(s, company.id, rec["hiring_role"], rec.get("source_url") or source_url or "", summary)
     return {"company_id": company.id, "company_created": c_created, "contact_created": ct_created,
             "lead_id": lead.id, "lead_created": l_created}
+
+
+def hiring_signal(s: Session, company_id: int, role: str, url: str, summary: str = "") -> None:
+    h = hashlib.sha256(f"{role}|{summary}".encode()).hexdigest()
+    ev = s.scalar(select(Evidence).where(Evidence.company_id == company_id, Evidence.url == url,
+                                         Evidence.content_hash == h))
+    if not ev:
+        ev = Evidence(company_id=company_id, url=url, title=f"Job posting: {role}", snippet=summary, content_hash=h)
+        s.add(ev)
+        s.flush()
+    detail = f"Hiring: {role}" + (f" ({summary[:200]})" if summary else "")
+    if not s.scalar(select(Signal.id).where(Signal.company_id == company_id, Signal.type == "hiring",
+                                            Signal.detail == detail)):
+        s.add(Signal(company_id=company_id, type="hiring", detail=detail, evidence_id=ev.id))
+    s.flush()
 
 
 # ---- job-board postings (scout) ------------------------------------------------------
@@ -340,20 +367,6 @@ def import_posting(s: Session, posting: dict[str, Any], platform: str, *, batch:
     out = import_record(s, rec, source=platform, source_url=posting.get("url"), batch=batch, actor=f"scout:{platform}")
     if "skip" in out:
         return out
-    role = clean(posting.get("role_title")) or "a role"
-    url = posting.get("url") or ""
-    summary = clean(posting.get("summary")) or ""
-    h = hashlib.sha256(f"{role}|{summary}".encode()).hexdigest()
-    ev = s.scalar(select(Evidence).where(Evidence.company_id == out["company_id"], Evidence.url == url,
-                                         Evidence.content_hash == h))
-    if not ev:
-        ev = Evidence(company_id=out["company_id"], url=url, title=f"Job posting: {role}", snippet=summary,
-                      content_hash=h)
-        s.add(ev)
-        s.flush()
-    detail = f"Hiring: {role}" + (f" ({summary[:200]})" if summary else "")
-    if not s.scalar(select(Signal.id).where(Signal.company_id == out["company_id"], Signal.type == "hiring",
-                                            Signal.detail == detail)):
-        s.add(Signal(company_id=out["company_id"], type="hiring", detail=detail, evidence_id=ev.id))
-    s.flush()
+    hiring_signal(s, out["company_id"], clean(posting.get("role_title")) or "a role", posting.get("url") or "",
+                  clean(posting.get("summary")) or "")
     return out

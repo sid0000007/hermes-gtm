@@ -97,3 +97,23 @@ def test_legacy_sheet_writes_are_off(monkeypatch):
     monkeypatch.setenv("GOOGLE_SHEET_ID", "x" * 30)
     with pytest.raises(sheets.SheetError, match="switched off"):
         sheets.Sheet()._run([{"op": "write"}])
+
+
+def test_job_posting_tab_becomes_hiring_signals(crm, monkeypatch, tmp_path):
+    from daccotta.crm.models import Contact, Signal
+
+    monkeypatch.setenv("DACCOTTA_DATA_DIR", str(tmp_path / "data"))
+    jobs = {"Sheet1": [["platform", "company", "role", "location", "rate", "apply method", "link"],
+                       ["Upwork", "Acme Clinics", "React developer for booking app", "Remote", "$30/hr", "proposal",
+                        "https://upwork.example/job/1"],
+                       ["Wellfound", "Acme Clinics", "Automation engineer", "Pune", "", "email", "https://wf.example/2"]]}
+    monkeypatch.setattr(sheet_import, "run_harness", lambda *a, **k: {"ok": True, "title": "Freelance Leads Tracker",
+                                                                         "data": {"tabs": jobs}})
+    pv = sheet_import.preview_sheet(URL)
+    assert pv["tabs"][0]["mapping"]["hiring_role"] == "role" and "title" not in pv["tabs"][0]["mapping"]
+    out = sheet_import.import_sheet(URL)
+    assert out["leads_created"] == 1
+    with session_scope() as s:
+        details = sorted(x.detail for x in s.query(Signal).filter_by(type="hiring"))
+        assert details[0].startswith("Hiring: Automation engineer") and "rate: $30/hr" in details[1]
+        assert s.query(Contact).count() == 0, "a job title is not a person"
