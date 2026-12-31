@@ -16,7 +16,7 @@ from typing import Callable
 
 import requests
 
-from .agents import closer, dedupe, enrich, followup, inbox, qualify, research, scout, sender, writer
+from .agents import closer, dedupe, enrich, followup, inbox, research, score_step, scout, sender, writer
 from .agents.base import Context, Result
 from .config import Settings, data_dir, env
 from .db import (DB, DRAFTED, ENRICHED, INTERESTED, LOST, NEEDS_HUMAN, NEW, QUALIFIED, RESEARCHED, SENT,
@@ -31,11 +31,11 @@ ORDER: list[tuple[str, object, bool]] = [
     ("writer", writer, True),
     ("research", research, True),
     ("enrich", enrich, True),
-    ("qualify", qualify, True),
-    ("dedupe", dedupe, False),
+    ("score", score_step, False),   # CRM: explainable scoring replaces the old qualify + dedupe (D14)
     ("scout", scout, True),
 ]
 AGENTS = {name: mod for name, mod, _ in ORDER}
+AGENTS.update({"dedupe": dedupe})  # legacy, kept for `daccotta run dedupe` until Phase 6 retires SQLite leads
 
 
 class Locked(RuntimeError):
@@ -115,7 +115,7 @@ def run_round(use_sheet: bool = True, only: list[str] | None = None, log: Callab
                 results[name] = Result(notes=["skipped: daily AI budget used up"])
                 continue
             if name == "scout":
-                backlog = len(ctx.db.leads_with_status(NEW)) + ctx.db.count_unprocessed_postings()
+                backlog = score_step.backlog()
                 if not only and (backlog > batch * 3 or not scout.due(ctx)):
                     continue
             try:
@@ -127,7 +127,7 @@ def run_round(use_sheet: bool = True, only: list[str] | None = None, log: Callab
                 ctx.db.log_run(name, res.processed, res.ok, res.failed, "; ".join(res.notes))
                 log(f"{name:9} {res}")
             if name == "scout" and res.ok:
-                results["dedupe_after_scout"] = dedupe.run(ctx, 500)
+                results["score_after_scout"] = score_step.run(ctx, 500)
 
         if sheet:
             sheet.push(ctx.db)

@@ -115,8 +115,12 @@ def test_failures_go_to_needs_human(ctx):
     assert lead["status"] == "NEEDS_HUMAN" and lead["error"].startswith("qualify:")
 
 
-def test_scout_keeps_only_real_links(ctx, monkeypatch):
+def test_scout_keeps_only_real_links(ctx, crm, monkeypatch):
+    from sqlalchemy import select
+
     from daccotta.agents import scout
+    from daccotta.crm.models import Company, Signal
+    from daccotta.crm.session import session_scope
 
     ctx.settings.data["searches"] = [{"platform": "linkedin", "query": "ai engineer"}]
     monkeypatch.setattr(scout, "browser_page", lambda url, scrolls=3: {
@@ -128,7 +132,13 @@ def test_scout_keeps_only_real_links(ctx, monkeypatch):
         {"company": "Ghost", "role_title": "Made up", "url": "https://www.linkedin.com/jobs/view/999"}]}})
     r = scout.run(ctx)
     assert r.ok == 1
-    assert ctx.db.count_unprocessed_postings() == 1, "invented link is dropped"
+    with session_scope() as s:
+        names = list(s.scalars(select(Company.name)))
+        signals = list(s.scalars(select(Signal.detail)))
+    assert names == ["Acme AI"], "real posting lands in the CRM; the invented link is dropped"
+    assert signals == ["Hiring: AI engineer"]
+    assert ctx.db.count_unprocessed_postings() == 0, "seen-cache entry marked processed"
+    assert scout.run(ctx).notes[0].endswith("0 new"), "a posting seen before isn't imported twice"
     assert not scout.due(ctx) or int(ctx.settings.get("limits.scrape_runs_per_day")) > 1
 
 

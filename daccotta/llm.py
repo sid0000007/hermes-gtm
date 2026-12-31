@@ -25,7 +25,7 @@ class LLMError(RuntimeError):
 
 
 class LLM:
-    def __init__(self, settings: Settings, db: DB):
+    def __init__(self, settings: Settings, db: DB):  # db: anything with log_llm + llm_spend_today
         self.settings = settings
         self.db = db
         self._client: OpenAI | None = None
@@ -42,7 +42,9 @@ class LLM:
         return self._client
 
     def budget_left(self) -> float:
-        return float(self.settings.get("limits.daily_llm_budget_usd", 1.0)) - self.db.llm_spend_today()
+        limit = self.db.budget_usd() if hasattr(self.db, "budget_usd") else \
+            float(self.settings.get("limits.daily_llm_budget_usd", 1.0))
+        return limit - self.db.llm_spend_today()
 
     def json(self, agent: str, system: str, user: str, schema: Type[T], max_tokens: int = 1500) -> T:
         """Ask for a JSON object matching `schema`. Retries on bad JSON and transient errors."""

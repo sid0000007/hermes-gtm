@@ -5,7 +5,7 @@
 company:
   name: Daccotta
   website: https://brand-daccotta.vercel.app
-  calendly_url: ""          # TODO: add a Calendly link; the closer agent uses it
+  calendly_url: "https://calendly.com/siddharthguptaatwork/30min"
   pitch: >
     Daccotta is an agentic implementation company. We ideate, design, build and scale
     AI automations, AI agents, web/mobile apps and integrations for startups and growing
@@ -62,6 +62,58 @@ searches:
     query: "full-stack-engineer"
   - platform: cutshort
     query: "ai engineer"
+
+# Lead scoring (Phase 2). Deterministic and explainable: each factor scores 0-1, times its weight.
+# Weights should sum to 100. Unknown data scores neutral (not zero) and is listed as a gap.
+scoring:
+  weights:
+    industry_fit: 15
+    company_size: 15
+    decision_maker: 15
+    contactability: 10
+    activity: 10
+    tech_need: 15
+    budget: 10
+    engagement: 5
+    outsourcing: 5
+  target_industries:      # partial, case-insensitive matches
+    [media, production, film, video, advertising, outdoor, billboard, marketing, agency, salon, beauty, spa,
+     wellness, clinic, healthcare, education, edtech, career, coaching, consulting, logistics, real estate,
+     hospitality, restaurant, retail, ecommerce, d2c, saas, startup, fintech, recruitment tech, events]
+  excluded_industries: [staffing, recruiting agency, government, defence, defense, tobacco, gambling]
+  tech_need_keywords:
+    [automation, automate, ai, agent, chatbot, llm, gpt, manual, spreadsheet, excel, whatsapp, crm, booking,
+     scheduling, invoice, invoicing, workflow, operations, ops, dashboard, reporting, integration, api, n8n,
+     zapier, make.com, mvp, app, platform, portal, internal tool, data, analytics, support, customer service]
+  outsourcing_keywords:   # signs they need outside builders
+    [founding engineer, first engineer, freelance, contract, contractor, agency, outsource, mvp, part-time,
+     no-code, n8n, zapier, build an app, looking for developer]
+  service_rules:          # first match wins; keywords searched in description, signals and sources
+    - service: "AI Agents & LLM Apps"
+      keywords: [chatbot, agent, llm, gpt, whatsapp, support, customer service, assistant]
+    - service: "AI Automation"
+      keywords: [automation, automate, manual, spreadsheet, excel, workflow, n8n, zapier, invoice, operations, booking, scheduling]
+    - service: "Integrations"
+      keywords: [integration, api, crm, sync, connect]
+    - service: "Mobile Apps"
+      keywords: [mobile, ios, android, react native, flutter]
+    - service: "Web Apps"
+      keywords: [mvp, web app, platform, portal, dashboard, internal tool, saas, full-stack, full stack]
+  default_service: "AI Automation"
+
+# Company research (Phase 3)
+research:
+  max_pages: 8              # pages per company site (home + the most useful internal pages)
+  max_chars_per_page: 9000  # text per page given to the model
+  min_quote_chars: 12       # a fact's verbatim quote must be at least this long
+  browser_fallback: true    # use the real browser when a page is mostly JavaScript
+  page_keywords: [about, company, team, product, products, services, solutions, features, pricing, plans,
+                  careers, jobs, hiring, blog, news, press, customers, case-studies, clients, contact, how-it-works]
+
+# The legacy pipeline mirrored itself into the team's Google Sheet. The team now maintains that sheet
+# by hand and the CRM reads it (read-only). Writing stays off unless you set this to true.
+sheet:
+  allow_writes: false
 
 models:
   default: deepseek/deepseek-v4.1-flash

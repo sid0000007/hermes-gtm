@@ -1,0 +1,160 @@
+"""Pipeline steps the orchestrator agent can run, with honest availability.
+
+Each step says whether it can run right now and, if not, exactly why (missing key, no browser,
+not built yet). Later phases register more steps here (research, proposal, drafts, inbox...),
+and the orchestrator picks them up without changing its prompt.
+"""
+from __future__ import annotations
+
+import shutil
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from ..config import Settings, env
+from ..crm import repo
+from ..crm.session import session_scope
+from . import playbook
+
+
+@dataclass
+class Step:
+    name: str
+    summary: str
+    autonomy_key: str | None          # playbook key deciding ask/auto; None = always safe to run
+    params: dict[str, str] = field(default_factory=dict)
+    run: Callable[..., dict[str, Any]] | None = None
+    check: Callable[[], str | None] = lambda: None   # returns a blocking reason, or None
+    phase: int = 2
+
+    def blocked_reason(self) -> str | None:
+        if self.run is None:
+            return f"not built yet (planned for phase {self.phase})"
+        return self.check()
+
+    def describe(self) -> dict[str, Any]:
+        return {"name": self.name, "summary": self.summary, "params": self.params,
+                "available": self.blocked_reason() is None, "blocked_by": self.blocked_reason(),
+                "autonomy_setting": self.autonomy_key}
+
+
+# ---- checks --------------------------------------------------------------------------
+def _needs_openrouter() -> str | None:
+    return None if env("OPENROUTER_API_KEY") else "OPENROUTER_API_KEY isn't set in the project .env yet"
+
+
+def _scout_ready() -> str | None:
+    if r := _needs_openrouter():
+        return r
+    if not Settings.load().get("searches"):
+        return "no saved searches in config/settings.yaml"
+    bh = shutil.which("browser-harness") or str(Path.home() / ".local/bin/browser-harness")
+    if not Path(bh).exists():
+        return "browser-harness isn't installed"
+    return None
+
+
+# ---- runners -------------------------------------------------------------------------
+def _score(stage: str = "new", actor: str = "orchestrator") -> dict[str, Any]:
+    from .scoring import score_leads
+
+    with session_scope() as s:
+        ranked = score_leads(s, Settings.load(), stage=stage, actor=actor)
+    return {"scored": len(ranked), "qualified": sum(r["stage"] == "qualified" for r in ranked),
+            "best": ranked[:5]}
+
+
+def _import(path: str, mapping: dict[str, str] | None = None, actor: str = "orchestrator") -> dict[str, Any]:
+    from .ingest import import_file
+
+    rep = import_file(path, overrides=mapping, save=True, actor=actor)
+    scored = _score(actor=actor) if rep.lead_ids else {"scored": 0, "qualified": 0, "best": []}
+    return {**{k: v for k, v in rep.as_dict().items() if k not in ("lead_ids",)}, "scoring": scored}
+
+
+def _import_sheet(url: str | None = None, tabs: list[str] | None = None,
+                  mapping: dict[str, dict[str, str]] | None = None, actor: str = "orchestrator") -> dict[str, Any]:
+    from .sheet_import import import_sheet
+
+    with session_scope() as s:
+        urls = [url] if url else (playbook.value(s, "lead_sheets") or [])
+    if not urls:
+        return {"needs_input": "lead_sheets", "question": playbook.FIELDS["lead_sheets"].question}
+    results = [import_sheet(u, tabs=tabs, overrides=mapping, actor=actor) for u in urls]
+    new_ids = [i for r in results for i in r.pop("lead_ids")]
+    scored = _score(actor=actor) if new_ids else {"scored": 0, "qualified": 0, "best": []}
+    return {"sheets": results, "leads_created": len(new_ids),
+            "leads_existing": sum(r["leads_existing"] for r in results), "scoring": scored}
+
+
+def _browser_ready() -> str | None:
+    bh = shutil.which("browser-harness") or str(Path.home() / ".local/bin/browser-harness")
+    return None if Path(bh).exists() else "browser-harness isn't installed"
+
+
+def _shortlist(size: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
+    with session_scope() as s:
+        n = size or playbook.value(s, "shortlist_size")
+        if not n:
+            return {"needs_input": "shortlist_size",
+                    "question": playbook.FIELDS["shortlist_size"].question}
+        leads = repo.search_leads(s, stage="qualified", min_score=0, limit=int(n))
+        return {"size": int(n), "count": len(leads),
+                "leads": [{**repo.lead_dict(l), "reason": l.qualification_reason} for l in leads]}
+
+
+def _scout(actor: str = "orchestrator") -> dict[str, Any]:
+    from ..agents import scout
+    from ..orchestrator import load_context
+
+    ctx, _, _ = load_context(use_sheet=False)
+    res = scout.run(ctx)
+    return {"searches": res.processed, "ok": res.ok, "failed": res.failed, "notes": res.notes}
+
+
+STEPS: dict[str, Step] = {s.name: s for s in [
+    Step("score", "Score every new lead and sort it into qualified or nurture. Free, no AI.", None,
+         {"stage": "which stage to score (default new)"}, _score),
+    Step("import_file", "Import a CSV/Excel lead file the owner gave, then score it.", "autonomy_import",
+         {"path": "file path from the owner", "mapping": "optional column fixes"}, _import),
+    Step("import_sheet", "Pull new rows from the team's Google Sheet(s) into the CRM (read-only), then score.",
+         "autonomy_import", {"url": "optional; defaults to the playbook's lead_sheets", "tabs": "optional tab names",
+                             "mapping": "optional per-tab column fixes"}, _import_sheet, _browser_ready),
+    Step("shortlist", "List the best qualified leads (size from the playbook).", None,
+         {"size": "optional; defaults to the playbook's shortlist_size"}, _shortlist),
+    Step("scout", "Search the saved job boards in Chrome for companies hiring for work we do.", None, {},
+         _scout, _scout_ready),
+    Step("research", "Research a lead's company website and find 3-5 opportunities.", "autonomy_research",
+         {"lead_ids": "which leads"}, None, phase=3),
+    Step("proposal", "Prepare a solution proposal with diagrams and impact numbers.", "autonomy_proposals",
+         {"lead_id": "which lead"}, None, phase=4),
+    Step("draft_outreach", "Write outreach drafts for the owner to approve.", "autonomy_outreach",
+         {"lead_id": "which lead"}, None, phase=5),
+    Step("inbox", "Read the inbox, spot replies and draft answers.", "autonomy_outreach", {}, None, phase=6),
+]}
+
+
+class StepError(RuntimeError):
+    pass
+
+
+def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "orchestrator",
+             owner_approved: bool = False) -> dict[str, Any]:
+    """Run one step. Steps whose autonomy setting is 'ask' (or unset) need owner_approved=True."""
+    step = STEPS.get(name)
+    if not step:
+        raise StepError(f"unknown step {name!r}; steps: {', '.join(STEPS)}")
+    if reason := step.blocked_reason():
+        raise StepError(f"{name} can't run: {reason}")
+    if step.autonomy_key and not owner_approved:
+        with session_scope() as s:
+            level = playbook.value(s, step.autonomy_key)
+        if level != "auto":
+            raise StepError(f"{name} needs the owner's OK first (playbook {step.autonomy_key} = {level or 'not set'}); "
+                            "ask them, then call again with owner_approved=true")
+    result = step.run(**(params or {}), actor=actor)
+    with session_scope() as s:
+        repo.audit(s, actor, "run_step", "step", None, before={"step": name, "params": params or {}},
+                   after={k: v for k, v in result.items() if k in ("scored", "qualified", "leads_created", "leads_existing", "count",
+                                                                   "ok", "failed", "needs_input")})
+    return result

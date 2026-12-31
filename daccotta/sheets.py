@@ -264,6 +264,12 @@ def parse_tabs(read_result: dict) -> dict[str, list[list[str]]]:
     return tabs
 
 
+def _writes_allowed() -> bool:
+    from .config import Settings
+
+    return bool(Settings.load().get("sheet.allow_writes", False))
+
+
 class Sheet:
     """Same interface the orchestrator used with the API version."""
 
@@ -274,6 +280,9 @@ class Sheet:
 
     # ---- browser session ------------------------------------------------------------
     def _run(self, ops: list[dict], timeout: int = 300) -> list:
+        if any(op.get("op") != "read" for op in ops) and not _writes_allowed():
+            raise SheetError("writing to the Google Sheet is switched off: the team maintains it by hand. "
+                             "Set sheet.allow_writes: true in config/settings.yaml to re-enable the old mirror.")
         try:
             res = run_harness(_SCRIPT, {"sheet_id": self.sheet_id, "ops": ops, "read_js": _READ_JS},
                               timeout=timeout, owner="daccotta-sheet")

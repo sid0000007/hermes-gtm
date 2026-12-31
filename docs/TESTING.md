@@ -1,0 +1,58 @@
+# Testing
+
+Run: `uv run --extra dev pytest -q` (CRM tests use `TEST_DATABASE_URL`, default local `daccotta_test`, and skip without Postgres).
+MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<you>@127.0.0.1:5432/daccotta_test`
+
+## Phase 1 cases (tests/test_crm.py)
+| Case | Expected | Actual (2026-12-31) |
+|---|---|---|
+| Stage machine: allowed, refused, forced, terminal | new→qualified ok; new→won refused; forced ok; won has no next | pass |
+| Domain normalization (URL, bare, email, webmail, junk) | acme.ai / None for webmail and junk | pass |
+| Name key, seniority, LinkedIn URL normalization | variants merge; founder/vp/ic; canonical URL | pass |
+| Company dedupe by domain, LinkedIn, name; no overwrite of known fields | 2 companies from 5 inputs | pass |
+| One lead per company; repeat sighting adds a source once; contact dedupe by email | 1 lead, 2 sources | pass |
+| Stage changes audited; illegal move refused; lost clears next action | audit = [qualified, lost] | pass |
+| Search by text, score filter, ordering; pipeline counts | as expected | pass |
+| Suppression by email and @domain | blocked | pass |
+| Jobs: done step never re-runs; 3 failures → needs_human; reset works | 1 call; NeedsHuman raised | pass |
+| API: auth, create, dedupe on create, get, stage 409, notes, pipeline, delete | as expected | pass |
+| MCP tools: listed, create/dedupe, search, stage errors, notes, report | as expected | pass |
+| Migration up → down → up on test DB | clean | pass |
+
+## Phase 2 cases (tests/test_intake.py, tests/test_pipeline.py)
+| Case | Expected | Actual (2026-12-31) |
+|---|---|---|
+| Header mapping for two different column naming styles; bare "Name" rule | correct field per column; unknown column left unmapped | pass |
+| Size parsing (ranges, words, "10,000+", single number, empty) | band + headcount | pass |
+| Messy CSV (7 rows: 1 duplicate, 1 unusable) + XLSX (3 rows: 2 already known) | 6 companies, 6 leads, Acme keeps 3 sources and 2 contacts, Neha not duplicated, 1 skip with reason | pass |
+| Scoring: founder + funded + target industry + stated needs | qualified, ≥ 75, service "AI Agents & LLM Apps", breakdown sums to score | pass (86) |
+| Scoring: enterprise bank analyst / staffing agency / empty record | nurture < 45 / ≤ 20 "recruiter or staffing agency" / below a real salon owner | pass |
+| Re-import same file | 0 new leads, 5 known | pass |
+| Mapping override errors (unknown column, unknown field) and unmapping | ValueError / column moves to unmapped | pass |
+| Suppressed domain | score 0, nurture, do_not_contact set | pass |
+| Scout posting twice | 1 lead source, 1 hiring signal, 1 evidence; activity and outsourcing factors = 1.0 | pass |
+| Legacy scout test on the CRM | real link imported, invented link dropped, seen posting not re-imported | pass |
+| CLI import / preview / score / top | counts and ranked list | pass |
+| MCP import_preview / import_leads / top_leads / score_leads | as expected; missing file → error dict | pass |
+| No test touches the real DB | real `daccotta` has 0 leads after the suite | pass |
+
+## Orchestrator cases (tests/test_orchestrator.py)
+| Case | Expected | Actual (2026-12-31) |
+|---|---|---|
+| Playbook starts empty; validation; outreach locked | no defaults; errors for unknown/locked/out of range | pass |
+| Standing instructions add (no duplicates), remove; owner's words in audit | as expected | pass |
+| Planner: empty → ask for leads + goal; import → run score; qualified → ask research_per_run; set → research blocked (phase 3); weekly shortfall → more leads | as expected | pass |
+| Status: weekly progress vs targets, step availability | as expected | pass |
+| Steps: import refuses without OK, runs with OK or autonomy auto; unknown and unbuilt steps refuse | as expected | pass |
+| Shortlist size from the playbook, never a constant | needs_input until set | pass |
+| Scoring follows playbook min_score and exclusions | Acme 86 → nurture at min 90; excluded → 0 | pass |
+| CLI `top` asks for a number until the playbook has one | exit 2, then 2 rows | pass |
+| MCP orchestrator tools | as expected | pass |
+| Profile distribution generated for this machine; check-in job replace/remove only touches our job | as expected | pass |
+
+## Regression
+| Date | Total | Result |
+|---|---|---|
+| 2026-12-31 | 33 | all pass (17 legacy pipeline + 16 CRM) |
+| 2026-12-31 | 46 | all pass (17 legacy + 16 CRM + 13 intake) |
+| 2026-12-31 | 57 | all pass (+ 11 orchestrator) |

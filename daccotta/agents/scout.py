@@ -1,5 +1,8 @@
 """Scout: open each saved search in the local Chrome (Browser Harness), then have the cheap
-model pull structured postings out of the page text. Writes to raw_postings only."""
+model pull structured postings out of the page text.
+
+New postings go into the CRM (company, lead source, hiring signal with evidence). The SQLite
+`raw_postings` table is kept only as the scraper's "already seen" cache."""
 from __future__ import annotations
 
 import hashlib
@@ -8,6 +11,8 @@ from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel, Field
 
 from ..browser import browser_page
+from ..crm.session import session_scope
+from ..services.ingest import import_posting
 from ..llm import BudgetExceeded
 from ..scrapers.platforms import build, canonical_url
 from .base import Context, Result, prompt
@@ -69,12 +74,16 @@ def run(ctx: Context, batch: int = 0) -> Result:
             )
             valid = {l["href"] for l in links}
             new = 0
+            platform = search.get("platform", "") or "board"
             for p in found.postings:
                 canon = canonical_url(p.url)
                 if canon not in valid:
                     continue  # the model invented or mangled a link: skip it
                 key = hashlib.sha1(canon.encode()).hexdigest()[:16]
-                if ctx.db.add_raw_posting(key, search.get("platform", ""), canon, p.model_dump()):
+                if ctx.db.add_raw_posting(key, platform, canon, p.model_dump()):
+                    with session_scope() as s:
+                        import_posting(s, {**p.model_dump(), "url": canon}, platform)
+                    ctx.db.mark_posting_processed(key)
                     new += 1
             res.ok += 1
             res.notes.append(f"{label}: {len(found.postings)} postings, {new} new")

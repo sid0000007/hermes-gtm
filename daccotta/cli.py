@@ -8,6 +8,18 @@
   daccotta drafts                  list drafts waiting for approval
   daccotta approve <id ...|all>    approve drafts (same as typing yes in the sheet)
   daccotta pause | resume          kill switch (writes `paused` in the Config tab)
+
+  daccotta setup [--skip-hermes]   one-time install on a machine: database, migrations, Hermes wiring
+  daccotta db upgrade | current    run or show database migrations
+  daccotta api [--port N]          CRM HTTP API on 127.0.0.1 (default port 8710)
+  daccotta mcp                     MCP server over stdio (Hermes starts this itself)
+  daccotta leads [query]           list leads from the CRM
+  daccotta import FILE [--map f=Col] import a CSV/XLSX of leads (--preview to check the mapping first)
+  daccotta score [--stage S]        score leads (default: all `new`) and qualify them
+  daccotta top [-n N]               best qualified leads, with reasons (N defaults to the playbook)
+  daccotta playbook [set KEY VALUE] show or change the owner's standing instructions
+  daccotta plan                     what the orchestrator would do next, and why
+  daccotta orchestrator on [SCHED] | off | status   scheduled check-ins by the orchestrator agent
 """
 from __future__ import annotations
 
@@ -42,7 +54,80 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("ids", nargs="+", help="lead ids, or 'all'")
     sub.add_parser("pause")
     sub.add_parser("resume")
+    st = sub.add_parser("setup")
+    st.add_argument("--skip-hermes", action="store_true", help="don't touch Hermes' config")
+    st.add_argument("--dry-run", action="store_true", help="show what would change")
+    dbp = sub.add_parser("db")
+    dbp.add_argument("action", choices=["upgrade", "current"])
+    ap = sub.add_parser("api")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8710)
+    sub.add_parser("mcp")
+    lp = sub.add_parser("leads")
+    lp.add_argument("query", nargs="?", default="")
+    lp.add_argument("--stage", default="")
+    lp.add_argument("--limit", type=int, default=20)
+    ip = sub.add_parser("import")
+    ip.add_argument("file")
+    ip.add_argument("--map", action="append", default=[], metavar="FIELD=COLUMN",
+                    help="correct a detected column; FIELD= (empty) unmaps it")
+    ip.add_argument("--sheet", default=None)
+    ip.add_argument("--source", default=None, help="source label (default: file type)")
+    ip.add_argument("--preview", action="store_true", help="show the mapping and samples; import nothing")
+    ip.add_argument("--save-mapping", action="store_true", help="remember this mapping for files like this")
+    ip.add_argument("--no-score", action="store_true")
+    sc = sub.add_parser("score")
+    sc.add_argument("--stage", default="new")
+    tp = sub.add_parser("top")
+    tp.add_argument("-n", type=int, default=0, help="how many (default: the playbook's shortlist_size)")
+    tp.add_argument("--stage", default="qualified")
+    pb = sub.add_parser("playbook")
+    pb.add_argument("action", nargs="?", default="show", choices=["show", "set", "unset"])
+    pb.add_argument("key", nargs="?")
+    pb.add_argument("value", nargs="?", help="JSON or plain text")
+    sub.add_parser("plan")
+    orc = sub.add_parser("orchestrator")
+    orc.add_argument("action", choices=["on", "off", "status"])
+    orc.add_argument("schedule", nargs="?", default="", help="e.g. 'every 2h', '0 9 * * 1-5'")
     args = p.parse_args(argv)
+
+    if args.cmd in ("playbook", "plan", "orchestrator"):
+        return _orchestrator(args)
+    if args.cmd in ("import", "score", "top"):
+        return _intake(args)
+    if args.cmd == "setup":
+        from .setup import run_setup
+
+        return run_setup(skip_hermes=args.skip_hermes, dry_run=args.dry_run)
+    if args.cmd == "db":
+        from .crm import migrate
+
+        if args.action == "upgrade":
+            migrate.upgrade()
+        print("database revision:", migrate.current() or "(none)")
+        return 0
+    if args.cmd == "api":
+        from .api.app import serve
+
+        serve(args.host, args.port)
+        return 0
+    if args.cmd == "mcp":
+        from .mcp_server import main as mcp_main
+
+        mcp_main()
+        return 0
+    if args.cmd == "leads":
+        from .crm import repo
+        from .crm.session import session_scope
+
+        with session_scope() as s:
+            rows = repo.search_leads(s, q=args.query or None, stage=args.stage or None, limit=args.limit)
+            for l in rows:
+                c = l.primary_contact
+                print(f"#{l.id:<5} {str(l.stage):26} score={l.score if l.score is not None else '-':<4} "
+                      f"{l.company.name} ({l.company.domain or 'no domain'})" + (f" · {c.full_name}" if c else ""))
+            print(f"{len(rows)} lead(s)")
+        return 0
 
     if args.cmd == "doctor":
         return doctor()
@@ -113,6 +198,102 @@ def main(argv: list[str] | None = None) -> int:
         print(f"approved {len(chosen)} drafts")
         return 0
     return 1
+
+
+def _orchestrator(args) -> int:
+    from .crm.session import session_scope
+    from .services import planner, playbook
+
+    if args.cmd == "playbook":
+        with session_scope() as s:
+            if args.action in ("set", "unset"):
+                if not args.key:
+                    print("usage: daccotta playbook set KEY VALUE")
+                    return 2
+                raw = None
+                if args.action == "set":
+                    try:
+                        raw = json.loads(args.value)
+                    except (TypeError, ValueError):
+                        raw = args.value
+                try:
+                    playbook.update(s, {args.key: raw}, actor="cli")
+                except playbook.PlaybookError as e:
+                    print(f"not saved: {e}")
+                    return 2
+            for k, v in playbook.get(s).items():
+                print(f"  {k:22} {json.dumps(v, ensure_ascii=False) if v is not None else '(not set)'}")
+        return 0
+    if args.cmd == "plan":
+        with session_scope() as s:
+            for a in planner.next_actions(s):
+                extra = a.get("step") or a.get("key") or a.get("topic") or ""
+                print(f"[{a['kind']:9}] {a['why']}" + (f"  ({extra})" if extra else ""))
+        return 0
+    from . import hermes_bridge as hb
+
+    if args.action == "status":
+        print(json.dumps({**hb.status(), "check_in": hb.check_in_status()}, indent=2))
+        return 0
+    if args.action == "on" and not args.schedule:
+        with session_scope() as s:
+            args.schedule = playbook.value(s, "check_in")
+        if not args.schedule:
+            print("How often? e.g. daccotta orchestrator on 'every 2h'  (or tell the agent in chat)")
+            return 2
+    result = hb.set_check_in("off" if args.action == "off" else args.schedule)
+    with session_scope() as s:
+        playbook.update(s, {"check_in": result["check_in"]}, actor="cli")
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+def _intake(args) -> int:
+    from .config import Settings
+    from .crm import repo
+    from .crm.session import session_scope
+    from .services import ingest
+    from .services.scoring import score_leads
+
+    if args.cmd == "import":
+        if args.preview:
+            print(json.dumps(ingest.preview_file(args.file, args.sheet), indent=2, ensure_ascii=False))
+            return 0
+        overrides = dict(m.split("=", 1) for m in args.map)
+        rep = ingest.import_file(args.file, overrides=overrides, sheet=args.sheet, source=args.source,
+                                 save=args.save_mapping, actor="cli")
+        d = rep.as_dict()
+        print(f"{d['rows']} rows -> {d['leads_created']} new leads, {d['leads_existing']} already known, "
+              f"{d['duplicate_rows_merged']} duplicate rows merged, {d['skipped_count']} skipped "
+              f"({d['companies_created']} new companies, {d['contacts_created']} new contacts)")
+        for sk in d["skipped"][:10]:
+            print(f"  skipped row {sk['row']}: {sk['reason']}")
+        if d["unmapped_columns"]:
+            print("  unmapped columns (kept in the raw record):", ", ".join(d["unmapped_columns"]))
+        if not args.no_score and rep.lead_ids:
+            with session_scope() as s:
+                ranked = score_leads(s, Settings.load(), lead_ids=rep.lead_ids, stage=None, actor="cli")
+            print(f"scored {len(ranked)}: {sum(r['stage'] == 'qualified' for r in ranked)} qualified")
+        return 0
+    if args.cmd == "score":
+        with session_scope() as s:
+            ranked = score_leads(s, Settings.load(), stage=args.stage, actor="cli")
+        for r in ranked:
+            print(f"#{r['lead_id']:<5} {r['score']:>3} {r['stage']:10} {r['company']} · {r['service_fit']}\n      {r['reason']}")
+        print(f"scored {len(ranked)}")
+        return 0
+    from .services import playbook
+
+    with session_scope() as s:  # top
+        n = args.n or playbook.value(s, "shortlist_size")
+        if not n:
+            print("How many? Pass -n N, or set it once: daccotta playbook set shortlist_size N")
+            return 2
+        for i, l in enumerate(repo.search_leads(s, stage=args.stage or None, limit=int(n), min_score=0), 1):
+            c = l.primary_contact
+            print(f"{i:>2}. #{l.id} {l.score:>3}  {l.company.name} ({l.company.domain or '-'})"
+                  + (f" · {c.full_name}, {c.title or '?'}" if c else "") + f" · {l.service_fit}\n      {l.qualification_reason}")
+    return 0
 
 
 def doctor() -> int:
