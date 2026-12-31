@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from ..browser import UA, BrowserError, browser_page, html_to_text
 from ..config import ROOT, Settings
 from ..crm import repo
-from ..crm.jobs import run_job
+from ..crm.jobs import reset_job, run_job
 from ..crm.models import Evidence, Lead, Opportunity, ResearchReport, Signal
 from ..crm.session import session_scope
 from ..crm.stages import CLOSED, Stage
@@ -243,7 +243,7 @@ def validate(out: ResearchOut, pages: dict[int, str], min_quote: int = 12) -> di
             continue
         opps.append(o)
     opps.sort(key=lambda o: (o.basis != "observation", -(o.impact * o.fit)))
-    return {"facts": facts, "opportunities": opps[:5], "dropped": dropped,
+    return {"facts": facts[:15], "opportunities": opps[:5], "dropped": dropped,
             "open_questions": [q for q in out.open_questions if q.strip()][:5]}
 
 
@@ -326,7 +326,7 @@ def research_lead(lead_id: int, *, actor: str = "research", settings: Settings |
 
         out = llm.json("research", prompt("company_research", company=str((settings.get("company") or {}).get("name")),
                                          about=_about(settings)),
-                       f"PROSPECT: {name} ({site})\n\n{pages_block}", ResearchOut, max_tokens=3000)
+                       f"PROSPECT: {name} ({site})\n\n{pages_block}", ResearchOut, max_tokens=6000)
         checked = validate(out, {i: p.text for i, p in enumerate(crawl_res.pages, 1)},
                            int((settings.get("research") or {}).get("min_quote_chars", 12)))
         cost = getattr(llm.db, "spent_this_session", 0.0) - spent_before
@@ -432,7 +432,11 @@ def research_many(lead_ids: list[int], *, refresh: bool = False, actor: str = "r
         key = f"research:{lid}:{day}" + (f":{time.time():.0f}" if refresh else "")
         try:
             r = run_job("research", key, lambda lid=lid: research_lead(lid, actor=actor), lead_id=lid)
-            (skipped if "skipped" in r else done).append(r)
+            if "skipped" in r:
+                reset_job(key)  # a skip isn't a result: try again once the reason is gone
+                skipped.append(r)
+            else:
+                done.append(r)
         except BudgetExceeded as e:
             failed.append({"lead_id": lid, "error": str(e)})
             break

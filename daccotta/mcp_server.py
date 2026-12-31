@@ -265,6 +265,47 @@ def research_get(lead_id: int) -> dict[str, Any]:
         return _err(e)
 
 
+@server.tool()
+def proposal_get(lead_id: int) -> dict[str, Any]:
+    """The latest proposal draft for a lead: title, problem (with its basis), solution, flow steps, phases
+    and weeks, price (or 'not set'), impact (only from real numbers), questions to confirm, and the file.
+    To draft one, use run_step("proposal", {"lead_id": ...})."""
+    try:
+        from sqlalchemy import select as _select
+
+        from .crm.models import Proposal
+
+        with session_scope() as s:
+            lead = repo.get_lead(s, lead_id)
+            if lead is None:
+                return {"error": f"lead {lead_id} not found"}
+            p = s.scalar(_select(Proposal).where(Proposal.lead_id == lead_id).order_by(Proposal.version.desc()))
+            if p is None:
+                return {"lead_id": lead_id, "company": lead.company.name, "proposal": None}
+            sol = p.solution or {}
+            return {"lead_id": lead_id, "company": lead.company.name, "version": p.version, "status": p.status,
+                    "title": p.title, "problem": sol.get("problem"), "basis": sol.get("basis"),
+                    "solution": sol.get("solution"), "how_it_works": sol.get("how_it_works"),
+                    "phases": sol.get("phases"), "price": sol.get("price") or "not set",
+                    "impact": sol.get("impact"), "questions": sol.get("questions"), "file": p.html_path}
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
+@server.tool()
+def impact_numbers(lead_id: int, numbers: dict[str, float], owner_said: str = "") -> dict[str, Any]:
+    """Record REAL numbers for sizing a lead's top opportunity, as the owner or the prospect gave them,
+    keyed by the driver names from research_get (e.g. {"bookings per week": 120, "minutes per booking": 6};
+    optional "share automated": 0.5). Returns the arithmetic. Never call this with guessed numbers.
+    Re-draft the proposal afterwards (run_step "proposal" with refresh) to include them."""
+    try:
+        from .services.proposal import set_numbers
+
+        return set_numbers(lead_id, numbers, actor=f"owner via {ACTOR}" + (f": {owner_said[:200]}" if owner_said else ""))
+    except Exception as e:  # noqa: BLE001
+        return _err(e)
+
+
 # ---- orchestrator (playbook, planning, steps, schedule) -------------------------------
 @server.tool()
 def playbook_get() -> dict[str, Any]:

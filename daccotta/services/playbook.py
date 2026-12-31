@@ -81,6 +81,18 @@ def _targets(v: Any) -> dict[str, int]:
     return out
 
 
+def _pricing(v: Any) -> dict[str, str]:
+    if not isinstance(v, dict) or not v:
+        raise ValueError('must map a service to a price range, e.g. {"AI Automation": "$1,500-3,000"}')
+    out = {}
+    for k, price in v.items():
+        k, price = str(k).strip(), str(price).strip()
+        if not k or not price or not any(ch.isdigit() for ch in price):
+            raise ValueError(f"{k or '?'}: give a price range with numbers, e.g. \"$1,500-3,000\"")
+        out[k] = price[:60]
+    return out
+
+
 @dataclass(frozen=True)
 class Field:
     key: str
@@ -109,6 +121,8 @@ FIELDS: dict[str, Field] = {f.key: f for f in [
     Field("focus_regions", "Which countries or cities should I focus on?", _str_list, "scouting focus"),
     Field("exclude", "Anyone I should never go after? Industries, companies or domains.", _str_list,
           "filtering"),
+    Field("pricing", "What price ranges do you quote? For example a simple automation, an AI agent, "
+          "a web app, a mobile app.", _pricing, "putting prices in proposals"),
     Field("daily_ai_budget_usd", "How much can I spend on AI per day, in dollars?", _float_range(0, 100),
           "research and writing volume"),
     Field("autonomy_import", "When you send me a lead file, may I import it straight away, or check the columns "

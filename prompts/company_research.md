@@ -9,7 +9,7 @@ Work only from these pages. Code checks your output, so follow these rules exact
 
 1. `summary`: 2 to 4 plain sentences: what the company does, for whom, and anything notable.
    Only things the pages say.
-2. `facts`: claims stated on the pages. Each needs `evidence_id` (one E number) and `quote`: a span
+2. `facts`: the 15 most useful claims stated on the pages (no more than 15). Each needs `evidence_id` (one E number) and `quote`: a span
    copied EXACTLY, character for character, from that page (12 to 200 characters). If you can't
    quote it, leave it out. Facts whose quote isn't on the page are thrown away.
    `kind` is "fact" when the page states it, "observation" for a direct, modest inference from the

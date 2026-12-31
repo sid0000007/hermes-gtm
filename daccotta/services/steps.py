@@ -107,6 +107,25 @@ def _research(lead_ids: list[int] | None = None, limit: int | None = None, refre
     return research_many([int(i) for i in lead_ids], refresh=refresh, actor=actor)
 
 
+def _proposal(lead_ids: list[int] | None = None, lead_id: int | None = None, rank: int = 1,
+              limit: int | None = None, refresh: bool = False, actor: str = "orchestrator") -> dict[str, Any]:
+    from .proposal import leads_for_proposal, propose_many
+
+    ids = list(lead_ids or ([lead_id] if lead_id else []))
+    if not ids:
+        with session_scope() as s:
+            n = limit if limit is not None else playbook.value(s, "research_per_run")
+            if n is None:
+                return {"needs_input": "research_per_run", "question": playbook.FIELDS["research_per_run"].question}
+            ids = leads_for_proposal(s, int(n))
+        if not ids:
+            return {"proposals": [], "note": "no researched leads are waiting for a proposal"}
+    out = propose_many([int(i) for i in ids], rank=int(rank), refresh=refresh, actor=actor)
+    if out.get("price_missing"):
+        out["ask_owner"] = playbook.FIELDS["pricing"].question
+    return out
+
+
 def _shortlist(size: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
     with session_scope() as s:
         n = size or playbook.value(s, "shortlist_size")
@@ -144,8 +163,11 @@ STEPS: dict[str, Step] = {s.name: s for s in [
          {"lead_ids": "optional; default = the best qualified leads not yet researched",
           "limit": "optional; default = the playbook's research_per_run", "refresh": "true to redo a researched lead"},
          _research, _needs_openrouter, phase=3),
-    Step("proposal", "Prepare a solution proposal with diagrams and impact numbers.", "autonomy_proposals",
-         {"lead_id": "which lead"}, None, phase=4),
+    Step("proposal", "Scope a small first project from a researched lead's top opportunity: problem, solution, "
+         "flow diagram, phases and weeks, price from the owner's list, questions to confirm.", "autonomy_proposals",
+         {"lead_id": "optional; default = best researched leads without a proposal",
+          "rank": "which opportunity (1 = top)", "refresh": "true to draft a new version"},
+         _proposal, _needs_openrouter, phase=4),
     Step("draft_outreach", "Write outreach drafts for the owner to approve.", "autonomy_outreach",
          {"lead_id": "which lead"}, None, phase=5),
     Step("inbox", "Read the inbox, spot replies and draft answers.", "autonomy_outreach", {}, None, phase=6),
@@ -176,5 +198,6 @@ def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "o
                    after={k: v for k, v in result.items() if k in ("scored", "qualified", "leads_created", "leads_existing", "count",
                                                                    "ok", "failed", "needs_input", "cost_usd")}
                    | ({"researched": len(result["researched"])} if isinstance(result.get("researched"), list) else {})
+                   | ({"proposals": len(result["proposals"])} if isinstance(result.get("proposals"), list) else {})
                    | ({"failed": len(result["failed"])} if isinstance(result.get("failed"), list) else {}))
     return result

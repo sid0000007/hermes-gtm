@@ -102,8 +102,8 @@ def test_status_reports_targets_and_steps(crm, files):  # noqa: F811
         st = planner.status(s)
     assert st["this_week"]["new_leads"] == 5 and st["targets"]["new_leads"]["on_track"]
     assert st["targets"]["qualified"]["this_week"] >= 1 and not st["targets"]["qualified"]["on_track"]
-    assert st["steps"]["score"]["available"] and not st["steps"]["proposal"]["available"]
-    assert "phase 4" in st["steps"]["proposal"]["blocked_by"], "honest about what isn't built"
+    assert st["steps"]["score"]["available"] and not st["steps"]["draft_outreach"]["available"]
+    assert "phase 5" in st["steps"]["draft_outreach"]["blocked_by"], "honest about what isn't built"
 
 
 # ---- steps and permissions -----------------------------------------------------------
@@ -118,7 +118,7 @@ def test_steps_respect_autonomy(crm, files):  # noqa: F811
     with pytest.raises(StepError, match="unknown step"):
         run_step("launch_rockets")
     with pytest.raises(StepError, match="not built yet"):
-        run_step("proposal", {"lead_id": 1}, owner_approved=True)
+        run_step("draft_outreach", {"lead_id": 1}, owner_approved=True)
 
 
 def test_shortlist_uses_playbook_not_a_constant(crm, files):  # noqa: F811
@@ -170,7 +170,7 @@ def test_mcp_orchestrator_tools(crm, files):  # noqa: F811
     assert m.run_step("import_file", {"path": str(c)}, owner_approved=True)["result"]["leads_created"] == 5
     assert m.top_leads()["size"] == 5
     names = {s["name"]: s for s in m.list_steps()["steps"]}
-    assert names["score"]["available"] and names["proposal"]["blocked_by"].startswith("not built yet")
+    assert names["score"]["available"] and names["draft_outreach"]["blocked_by"].startswith("not built yet")
     assert m.next_actions()["actions"]
     assert "by_stage" in m.pipeline_status()
 

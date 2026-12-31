@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..config import Settings
 from ..crm import repo
-from ..crm.models import AuditLog, Draft, Job, Lead, LlmUsage
+from ..crm.models import AuditLog, Draft, Job, Lead, LlmUsage, Proposal
 from ..crm.stages import Stage
 from . import playbook
 from .steps import STEPS
@@ -113,6 +113,23 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
             add("ask_owner", f"May I research the top {pb['research_per_run']} qualified lead(s)?", step="research",
                 topic="permission")
 
+    from .proposal import leads_for_proposal
+
+    ready = len(leads_for_proposal(s, 1000))
+    if ready and pb.get("research_per_run"):
+        n = min(ready, pb["research_per_run"])
+        if STEPS["proposal"].blocked_reason():
+            add("blocked", f"{ready} researched lead(s) could get a proposal, but {STEPS['proposal'].blocked_reason()}.",
+                step="proposal")
+        elif pb.get("autonomy_proposals") == "auto":
+            add("run", f"Draft proposals for the top {n} researched lead(s).", step="proposal", params={"limit": n})
+        else:
+            add("ask_owner", f"{ready} researched lead(s) are ready. May I draft a proposal for the top {n}?",
+                step="proposal", topic="permission")
+    if (ready or s.scalar(select(func.count()).select_from(Proposal))) and not pb.get("pricing"):
+        add("ask_owner", "Proposals need your price ranges before they can go out.", topic="playbook", key="pricing",
+            question=playbook.FIELDS["pricing"].question)
+
     targets = pb.get("weekly_targets") or {}
     week = st["this_week"]
     short = "new_leads" in targets and week["new_leads"] < targets["new_leads"]
@@ -129,7 +146,7 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
     asked = {a.get("key") for a in out}
     for m in playbook.missing(s):
         if m["key"] in asked or m["key"] in ("standing_instructions", "focus_regions", "exclude", "min_score",
-                                                "sheet_sync_every_hours"):
+                                                "sheet_sync_every_hours", "pricing"):
             continue
         add("ask_owner", f"Not set yet: {m['key']} (needed for {m['blocks']}).", topic="playbook",
             key=m["key"], question=m["question"])
