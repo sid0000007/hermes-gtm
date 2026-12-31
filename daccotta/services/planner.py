@@ -97,6 +97,18 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
 
     from .research import leads_to_research
 
+    from .enrich import leads_to_enrich
+
+    missing = len(leads_to_enrich(s, 5000))
+    if missing:
+        if pb.get("autonomy_research") == "auto":
+            add("run", f"{missing} lead(s) lack a website or an email; finding them (30 per run).", step="enrich",
+                params={"limit": 30})
+        else:
+            add("ask_owner", f"{missing} lead(s) have no website or contact email, so they can't qualify. May I look "
+                             "them up (about 30 per run, a few minutes)?", step="enrich", topic="permission",
+                params={"limit": 30})
+
     qualified = len(leads_to_research(s, 1000))  # qualified and not yet researched
     research = STEPS["research"]
     if qualified and pb.get("research_per_run") is None:

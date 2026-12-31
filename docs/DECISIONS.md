@@ -121,3 +121,8 @@ Format: ID · status · decision · why · alternatives · limits
 - First live chat test: the Hermes gateway still ran the old MCP server, `study_outreach` came back "unknown step", and the agent improvised with Hermes' own blank browser (Chrome for Testing, no login), tried a Gmail connector, and said "Patterns saved" though nothing was saved.
 - Fix: the daccotta profile has Hermes' browser, terminal, file, code execution, computer use, connections, image and speech toolsets switched off on cli / api_server / cron / telegram (`hermes_bridge.lock_toolsets`, enforced by `daccotta setup`); the persona says a failed step is reported as failed, never worked around, and "done" only on a result that says so.
 - Note: quitting the Hermes app doesn't restart its background gateway; after code changes run `hermes gateway restart`.
+
+## D27 · ACCEPTED (2027-01-01) · Enrichment without a search engine
+- The team sheet gave 611 companies, 596 without a website, so nothing could qualify. DuckDuckGo now answers automated searches with a bot check, which we don't get around.
+- `enrich`: guess addresses from the name, accept only a homepage that names the company (one-word names: in the page title), isn't parked or for sale, and doesn't redirect to another name; names of 3 letters or fewer aren't guessed. Emails only on the company's own domain, generic inboxes preferred, jobs/legal/noreply skipped; saved as `public_on_site`. Re-score; nurture → qualified when it clears the bar. Live: 30 leads → 26 websites, 9 emails, 7 qualified, one weak match undone and the rule tightened.
+- A search fallback through the owner's own Chrome can come later for names guessing can't find.

@@ -177,6 +177,18 @@ def _gmail_ready() -> str | None:
     return None if env("SENDER_EMAIL") else "SENDER_EMAIL isn't set in the project .env"
 
 
+def _enrich(lead_ids: list[int] | None = None, limit: int = 30, actor: str = "orchestrator") -> dict[str, Any]:
+    from .enrich import enrich_many, leads_to_enrich
+
+    ids = list(lead_ids or [])
+    if not ids:
+        with session_scope() as s:
+            ids = leads_to_enrich(s, int(limit))
+    if not ids:
+        return {"tried": 0, "note": "every open lead already has a website and an email, or was tried recently"}
+    return enrich_many([int(i) for i in ids], actor=actor)
+
+
 def _shortlist(size: int | None = None, actor: str = "orchestrator") -> dict[str, Any]:
     with session_scope() as s:
         n = size or playbook.value(s, "shortlist_size")
@@ -209,6 +221,9 @@ STEPS: dict[str, Step] = {s.name: s for s in [
          {"size": "optional; defaults to the playbook's shortlist_size"}, _shortlist),
     Step("scout", "Search the saved job boards in Chrome for companies hiring for work we do.", None, {},
          _scout, _scout_ready),
+    Step("enrich", "Find missing websites (verified: the site must name the company) and public contact emails "
+         "on the company's own site, then re-score. No search engine, no browser.", "autonomy_research",
+         {"limit": "how many leads this run (default 30; ~5-25 s each)", "lead_ids": "optional"}, _enrich, phase=3),
     Step("research", "Read a lead's company website, keep only facts quoted from it, find 3-5 opportunities, "
          "write a report and re-score.", "autonomy_research",
          {"lead_ids": "optional; default = the best qualified leads not yet researched",
@@ -264,6 +279,7 @@ def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "o
                    | ({"proposals": len(result["proposals"])} if isinstance(result.get("proposals"), list) else {})
                    | ({"drafts": len(result["drafts"])} if isinstance(result.get("drafts"), list) else {})
                    | ({"sent": len(result["sent"])} if isinstance(result.get("sent"), list) else {})
+                   | ({k: result[k] for k in ("tried", "websites", "emails") if isinstance(result.get(k), int)})
                    | ({"new_replies": len(result["new_replies"])} if isinstance(result.get("new_replies"), list) else {})
                    | ({"failed": len(result["failed"])} if isinstance(result.get("failed"), list) else {}))
     return result

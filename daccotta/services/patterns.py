@@ -56,22 +56,40 @@ def blocked():
 
 _REDDIT = _COMMON + r"""
 name_session("daccotta-style-reddit")
-out, stop = [], None
+out, stop, trace = [], None, []
+LINKS_JS = "[...new Set([...document.querySelectorAll('a[href*=\"/comments/\"]')].map(a => a.href.split('?')[0]))]"
+TEXT_JS = '''(() => {
+  const pick = sel => [...document.querySelectorAll(sel)].slice(0, 14).map(e => e.innerText.trim()).filter(Boolean);
+  let t = pick('.usertext-body');
+  if (!t.length) t = pick('shreddit-post [slot="text-body"], shreddit-comment [slot="comment"], [data-testid="comment"]');
+  if (!t.length) { const m = document.querySelector('main') || document.body; t = [m ? m.innerText : '']; }
+  return t.join('\\n---\\n').slice(0, 6000); })()'''
 try:
     new_tab("about:blank")
     for q in P["queries"]:
-        goto_url("https://old.reddit.com/r/%s/search?q=%s&restrict_sr=on&sort=top&t=year" % (q["sub"], q["q"].replace(" ", "+")))
-        wait_for_load(20); pause()
-        if blocked(): stop = "login or challenge page on reddit"; break
-        links = js("[...document.querySelectorAll('a.search-title')].map(a => a.href).filter(h => h.includes('/comments/'))") or []
-        for url in links[:P["per_query"]]:
-            goto_url(url); wait_for_load(20); pause()
-            if blocked(): stop = "login or challenge page on reddit"; break
-            text = js('''(() => { const b = [...document.querySelectorAll('.usertext-body')].slice(0, 12)
-                         .map(e => e.innerText.trim()).filter(Boolean); return b.join('\\n---\\n').slice(0, 6000); })()''')
-            if text: out.append({"source": "reddit", "where": "r/" + q["sub"], "text": text})
+        links = []
+        for base in ("https://old.reddit.com", "https://www.reddit.com"):
+            url = "%s/r/%s/search/?q=%s&restrict_sr=on&sort=top&t=year" % (base, q["sub"], q["q"].replace(" ", "+"))
+            goto_url(url); wait_for_load(25); pause()
+            here = js("location.href") or ""
+            sub = "/r/%s/comments/" % q["sub"].lower()
+            links = [l for l in (js(LINKS_JS) or []) if sub in l.lower()]
+            trace.append({"query": q, "url": url, "landed": here[:200], "title": (js("document.title") or "")[:120],
+                          "links": len(links)})
+            if blocked():
+                stop = "login or challenge page on reddit (%s)" % here[:120]
+                break
+            if links:
+                break
         if stop: break
-    emit({"ok": True, "items": out, "stopped": stop})
+        for link in links[:P["per_query"]]:
+            goto_url(link); wait_for_load(25); pause()
+            if blocked(): stop = "login or challenge page on reddit"; break
+            text = js(TEXT_JS) or ""
+            trace.append({"thread": link[:160], "chars": len(text)})
+            if len(text) > 200: out.append({"source": "reddit", "where": "r/" + q["sub"], "text": text})
+        if stop: break
+    emit({"ok": True, "items": out, "stopped": stop, "trace": trace})
 finally:
     release_tabs()
 """
@@ -143,7 +161,15 @@ def collect(source: str, settings: Settings, limit: int | None = None) -> dict[s
     except BrowserError as e:
         return {"source": source, "items": [], "stopped": f"browser unavailable: {str(e)[:200]}"}
     items = [{**it, "text": redact(it["text"])} for it in res.get("items", []) if it.get("text")]
-    return {"source": source, "items": items, "stopped": res.get("stopped")}
+    trace = res.get("trace") or []
+    if trace:
+        from ..config import data_dir
+
+        log_path = data_dir() / "logs" / "style_study.jsonl"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        with log_path.open("a") as f:
+            f.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "source": source, "trace": trace}) + "\n")
+    return {"source": source, "items": items, "stopped": res.get("stopped"), "trace": trace[:6]}
 
 
 # ---- analysis ------------------------------------------------------------------------------------
@@ -231,14 +257,16 @@ def study(sources: list[str] | None = None, limit: int | None = None, *, setting
           llm=None) -> dict[str, Any]:
     settings = settings or Settings.load()
     sources = sources or list(SOURCES)
-    items, counts, stopped = [], {}, {}
+    items, counts, stopped, traces = [], {}, {}, {}
     for src in sources:
         got = collect(src, settings, limit)
+        traces[src] = got.get("trace") or []
         random.shuffle(got["items"])
         items += got["items"]
         counts[src] = len(got["items"])
         if got.get("stopped"):
             stopped[src] = got["stopped"]
     if not items:
-        return {"samples_by_source": counts, "stopped": stopped, "note": "nothing collected; patterns unchanged"}
+        return {"samples_by_source": counts, "stopped": stopped, "trace": traces,
+                "note": "nothing collected; patterns unchanged. `trace` shows what each page looked like."}
     return save(analyse(items, settings, llm), counts, stopped)
