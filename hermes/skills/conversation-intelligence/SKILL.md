@@ -22,7 +22,7 @@ Every message goes through the `draft_outreach` step, so the code checks run on 
 | "shorter" / "less salesy" / "mention X" | `draft_edit(draft_id, body=<your rewrite>, owner_said=...)`. The checks run again; fix any problems they report |
 | "that one's good" / "too pushy" | `draft_feedback(draft_id, rating 1-5, reason)`. Drafts rated 4–5 teach the voice |
 | "what's waiting?" | `drafts_list()`; a draft marked needs_edit failed a rule, so say which |
-| "learn how others write" / "study my inbox" | Explain it reads Reddit threads, his marketing emails and his LinkedIn messages in his Chrome, read-only and slowly, and keeps only anonymous patterns. Ask which sources, then `run_step("study_outreach", {"sources": [...]}, owner_approved=true)` |
+| "learn how others write" / "study my inbox" | Intended path: reads Reddit threads, his marketing emails and his LinkedIn messages in his Chrome, read-only and slowly, keeping only anonymous patterns; ask which sources, then `run_step("study_outreach", {"sources": [...]}, owner_approved=true)`. **This step does not exist on the server yet** (returns `unknown step`) — so do it manually: read the named sources yourself (read-only), keep only anonymous patterns, and append them to `references/` (see `cold-email-patterns-reddit.md`). Never quote a real sender or copy a message verbatim into a draft. |
 
 ## Showing a draft
 Show it exactly as it will go: subject, body, signature. Then one line covering the word count and why it fits. Don't explain the rules unless he asks.

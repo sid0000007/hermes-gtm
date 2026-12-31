@@ -100,6 +100,25 @@ def skills_dir() -> Path:
     return ROOT / "hermes" / "skills"
 
 
+# The sales agent works only through the daccotta tools (and web search, memory, skills...). Hermes'
+# own browser, terminal, files, computer control and connectors stay off: with them it improvised
+# around our steps (a blank Chrome for Gmail) and read config files (D26).
+LOCKED_TOOLSETS = ["browser", "terminal", "file", "code_execution", "computer_use", "connections", "image_gen", "tts"]
+TOOL_PLATFORMS = ["cli", "api_server", "cron", "telegram"]
+
+
+def lock_toolsets(dry_run: bool = False) -> list[str]:
+    changed = []
+    for plat in TOOL_PLATFORMS:
+        enabled = _get(f"platform_toolsets.{plat}")
+        if isinstance(enabled, list) and not set(enabled) & set(LOCKED_TOOLSETS):
+            continue
+        if not dry_run:
+            _run("tools", "disable", "--platform", plat, *LOCKED_TOOLSETS)
+        changed.append(f"limited tools on {plat}")
+    return changed
+
+
 def desired_config(model: str | None) -> dict[str, Any]:
     cmd, args = mcp_command()
     cfg: dict[str, Any] = {
@@ -195,6 +214,7 @@ def install(model: str | None = None, dry_run: bool = False, log: Callable[[str]
             if not dry_run:
                 _run("config", "set", key, json.dumps(want) if isinstance(want, (dict, list)) else str(want))
             changes.append(f"{key}")
+    changes += lock_toolsets(dry_run)
     if not dry_run:
         stamp.write_text(fp)
     if not changes:

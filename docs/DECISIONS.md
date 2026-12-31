@@ -116,3 +116,8 @@ Format: ID · status · decision · why · alternatives · limits
 - Send-once beats retry: anything that might have gone out is `check_sent` and waits for the owner.
 - The logo is a hosted PNG (email apps block SVG) at brand.daccotta.com/email-logo.png; images can be blocked by the recipient, so the text signature stands on its own.
 - The legacy SQLite agents (inbox, closer, sender, followup, writer, research, enrich, dedupe) are removed from the scheduled round and refused by the CLI; their code stays until Phase 9 for reference.
+
+## D26 · ACCEPTED (2027-01-01) · The sales agent only acts through the sales system
+- First live chat test: the Hermes gateway still ran the old MCP server, `study_outreach` came back "unknown step", and the agent improvised with Hermes' own blank browser (Chrome for Testing, no login), tried a Gmail connector, and said "Patterns saved" though nothing was saved.
+- Fix: the daccotta profile has Hermes' browser, terminal, file, code execution, computer use, connections, image and speech toolsets switched off on cli / api_server / cron / telegram (`hermes_bridge.lock_toolsets`, enforced by `daccotta setup`); the persona says a failed step is reported as failed, never worked around, and "done" only on a result that says so.
+- Note: quitting the Hermes app doesn't restart its background gateway; after code changes run `hermes gateway restart`.
