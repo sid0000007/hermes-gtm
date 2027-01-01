@@ -363,7 +363,8 @@ def hiring_signal(s: Session, company_id: int, role: str, url: str, summary: str
 def import_posting(s: Session, posting: dict[str, Any], platform: str, *, batch: str | None = None) -> dict[str, Any]:
     """A job posting is a lead source plus a dated hiring signal with its evidence."""
     rec = {"company_name": clean(posting.get("company")), "website": clean(posting.get("company_website")),
-           "city": clean(posting.get("location")), "source_url": posting.get("url")}
+           "city": clean(posting.get("location")), "source_url": posting.get("url"),
+           "company_linkedin": clean(posting.get("company_linkedin"))}
     out = import_record(s, rec, source=platform, source_url=posting.get("url"), batch=batch, actor=f"scout:{platform}")
     if "skip" in out:
         return out

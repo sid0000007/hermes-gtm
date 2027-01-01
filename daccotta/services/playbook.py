@@ -93,6 +93,21 @@ def _pricing(v: Any) -> dict[str, str]:
     return out
 
 
+def _searches(v: Any) -> list[dict[str, str]]:
+    if not isinstance(v, list) or not v:
+        raise ValueError('must be a list like [{"platform": "linkedin", "query": "automation engineer"}]')
+    out = []
+    for x in v[:20]:
+        if not isinstance(x, dict) or str(x.get("platform", "")).lower() not in ("linkedin", "wellfound", "cutshort"):
+            raise ValueError("each search needs a platform: linkedin, wellfound or cutshort")
+        q = str(x.get("query", "")).strip()
+        if not q or len(q) > 80:
+            raise ValueError("each search needs a short query")
+        out.append({"platform": str(x["platform"]).lower(), "query": q,
+                    **({"location": str(x["location"]).strip()[:60]} if x.get("location") else {})})
+    return out
+
+
 @dataclass(frozen=True)
 class Field:
     key: str
@@ -118,6 +133,8 @@ FIELDS: dict[str, Field] = {f.key: f for f in [
     Field("min_score", "What's the lowest score (0 to 100) that still counts as a good lead?", _int_range(0, 100),
           "qualifying leads (falls back to settings.yaml icp.min_score)"),
     Field("focus_industries", "Which industries should I focus on?", _str_list, "scouting and scoring focus"),
+    Field("searches", "Which job-board searches should I run? I can suggest some from your ideal customer.",
+          _searches, "finding new leads on LinkedIn and Wellfound"),
     Field("focus_regions", "Which countries or cities should I focus on?", _str_list, "scouting focus"),
     Field("exclude", "Anyone I should never go after? Industries, companies or domains.", _str_list,
           "filtering"),

@@ -9,3 +9,6 @@ secrets/
 *.log
 .DS_Store
 workspace/
+
+# owner-written samples (real names and addresses): local only
+hermes/skills/conversation-intelligence/references/owner-email-style.md

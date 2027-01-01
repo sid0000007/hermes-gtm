@@ -46,8 +46,10 @@ def _needs_openrouter() -> str | None:
 def _scout_ready() -> str | None:
     if r := _needs_openrouter():
         return r
-    if not Settings.load().get("searches"):
-        return "no saved searches in config/settings.yaml"
+    from .discovery import saved_searches
+
+    if not saved_searches(Settings.load()):
+        return "no searches saved yet (run plan_searches and agree them with the owner)"
     bh = shutil.which("browser-harness") or str(Path.home() / ".local/bin/browser-harness")
     if not Path(bh).exists():
         return "browser-harness isn't installed"
@@ -171,6 +173,36 @@ def _inbox(actor: str = "orchestrator") -> dict[str, Any]:
     return check_replies(actor=actor)
 
 
+def _followups(limit: int = 10, actor: str = "orchestrator") -> dict[str, Any]:
+    from .followup import run_followups
+
+    return run_followups(limit=int(limit), actor=actor)
+
+
+def _meetings(days: int = 30, actor: str = "orchestrator") -> dict[str, Any]:
+    from .followup import check_meetings
+
+    return check_meetings(days=int(days), actor=actor)
+
+
+def _plan_searches(actor: str = "orchestrator") -> dict[str, Any]:
+    from .discovery import suggest_searches
+
+    return suggest_searches()
+
+
+def _linkedin_sites(limit: int = 10, actor: str = "orchestrator") -> dict[str, Any]:
+    from .discovery import linkedin_websites
+
+    return linkedin_websites(int(limit), actor=actor)
+
+
+def _discord_import(text: str = "", where: str = "discord", actor: str = "orchestrator") -> dict[str, Any]:
+    from .discovery import discord_import
+
+    return discord_import(text, where, actor=actor)
+
+
 def _gmail_ready() -> str | None:
     if r := _browser_ready():
         return r
@@ -219,7 +251,8 @@ STEPS: dict[str, Step] = {s.name: s for s in [
                              "mapping": "optional per-tab column fixes"}, _import_sheet, _browser_ready),
     Step("shortlist", "List the best qualified leads (size from the playbook).", None,
          {"size": "optional; defaults to the playbook's shortlist_size"}, _shortlist),
-    Step("scout", "Search the saved job boards in Chrome for companies hiring for work we do.", None, {},
+    Step("scout", "Run the saved job-board searches (LinkedIn, Wellfound...) in the owner's Chrome, read-only, at "
+         "human pace with daily page caps; stops at any login or security check.", None, {},
          _scout, _scout_ready),
     Step("enrich", "Find missing websites (verified: the site must name the company) and public contact emails "
          "on the company's own site, then re-score. No search engine, no browser.", "autonomy_research",
@@ -249,6 +282,22 @@ STEPS: dict[str, Step] = {s.name: s for s in [
     Step("inbox", "Look in Gmail for replies and bounces to our emails, sort them (interested, pricing, no, "
          "unsubscribe...), move the lead and draft an answer for the owner. Sends nothing.", None, {},
          _inbox, _gmail_ready, phase=6),
+    Step("followups", "Draft short follow-ups for emails that got no answer (after the configured gaps, e.g. "
+         "3, 7, 14 days), for the owner's OK; close threads that stayed silent after the last one. Sends nothing.",
+         "autonomy_outreach", {"limit": "max drafts this run (default 10)"}, _followups, _needs_openrouter, phase=8),
+    Step("meetings", "Read Calendly booking and cancellation emails in Gmail (read-only); move the matching lead "
+         "to discovery_meeting with the call time as its next action.", None,
+         {"days": "how far back to look (default 30)"}, _meetings, _gmail_ready, phase=8),
+    Step("plan_searches", "Suggest job-board searches (LinkedIn, Wellfound) from the ideal customer and the owner's "
+         "focus. Saves nothing: show them to the owner, then save with playbook_set key=searches.", None, {},
+         _plan_searches, _needs_openrouter, phase=7),
+    Step("linkedin_websites", "For companies known only by their LinkedIn page, read the About page in the owner's "
+         "Chrome for their website (slow, human pace; stops at any login or security check).", "autonomy_research",
+         {"limit": "companies this run (default 10)"}, _linkedin_sites, _browser_ready, phase=7),
+    Step("discord_import", "The owner pastes messages copied from a Discord server; find people asking to hire or "
+         "get something built and add them as leads. Discord itself is never automated.", "autonomy_import",
+         {"text": "the pasted messages", "where": "server / channel name"}, _discord_import, _needs_openrouter,
+         phase=7),
 ]}
 
 
@@ -280,6 +329,8 @@ def run_step(name: str, params: dict[str, Any] | None = None, *, actor: str = "o
                    | ({"drafts": len(result["drafts"])} if isinstance(result.get("drafts"), list) else {})
                    | ({"sent": len(result["sent"])} if isinstance(result.get("sent"), list) else {})
                    | ({k: result[k] for k in ("tried", "websites", "emails") if isinstance(result.get(k), int)})
+                   | ({"booked": len(result["booked"])} if isinstance(result.get("booked"), list) else {})
+                   | ({"drafted": len(result["drafted"])} if isinstance(result.get("drafted"), list) else {})
                    | ({"new_replies": len(result["new_replies"])} if isinstance(result.get("new_replies"), list) else {})
                    | ({"failed": len(result["failed"])} if isinstance(result.get("failed"), list) else {}))
     return result

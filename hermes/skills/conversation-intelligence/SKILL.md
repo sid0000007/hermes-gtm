@@ -24,5 +24,13 @@ Every message goes through the `draft_outreach` step, so the code checks run on 
 | "what's waiting?" | `drafts_list()`; a draft marked needs_edit failed a rule, so say which |
 | "learn how others write" / "study my inbox" | Intended path: reads Reddit threads, his marketing emails and his LinkedIn messages in his Chrome, read-only and slowly, keeping only anonymous patterns; ask which sources, then `run_step("study_outreach", {"sources": [...]}, owner_approved=true)`. The step exists now (it no longer returns `unknown step`), but it can come back with `{"samples_by_source": {"reddit": 0}, "note": "nothing collected; patterns unchanged"}` — a browser pass that read nothing (Reddit blocked, or Chrome not open/logged in). Report that plainly rather than claiming you learned something, and ask the owner to check Chrome before retrying. Give it a modest `limit` (about 8): the first run can also time out at the 300s MCP limit with an unknown outcome — re-check the `references/` file rather than blindly resending. If the step is ever unavailable again, fall back to reading the named sources yourself (read-only) and appending anonymous patterns to `references/` (see `cold-email-patterns-reddit.md`). Never quote a real sender or copy a message verbatim into a draft. |
 
+## The owner's own voice
+
+Real drafts he wrote go in `references/owner-email-style.md` (he labels them "email style 1", 2, …).
+Read it before drafting; match that voice — first name, "I'm Siddharth, …", one outcome claim, one
+soft question. Where a real sample clashes with a code-enforced rule (the word cap, links in the
+body), keep his wording and let the checks decide, then tell him which rule clashed and ask once
+whether to relax it. Never quietly rewrite his voice into a template.
+
 ## Showing a draft
 Show it exactly as it will go: subject, body, signature. Then one line covering the word count and why it fits. Don't explain the rules unless he asks.

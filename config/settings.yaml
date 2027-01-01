@@ -50,19 +50,13 @@ icp:
   min_score: 60             # 0-100; below this the lead is REJECTED
 
 # Searches the scout runs. Replace with the filters from the other laptop.
-searches:
-  - platform: linkedin
-    query: "AI automation engineer"
-    location: "India"
-  - platform: linkedin
-    query: "founding engineer startup"
-    location: "India"
-  - platform: wellfound
-    query: "ai-engineer"
-  - platform: wellfound
-    query: "full-stack-engineer"
-  - platform: cutshort
-    query: "ai engineer"
+# Job-board searches are proposed by the system (plan_searches) and saved in the playbook once the owner
+# agrees (D21). Entries here are only a fallback used while the playbook has none.
+searches: []
+
+discovery:
+  searches_per_day: {linkedin: 6, wellfound: 6, other: 10}   # pages opened per site per day
+  delay_seconds: [20, 60]     # random pause between pages, like a person reading
 
 # Lead scoring (Phase 2). Deterministic and explainable: each factor scores 0-1, times its weight.
 # Weights should sum to 100. Unknown data scores neutral (not zero) and is listed as a gap.

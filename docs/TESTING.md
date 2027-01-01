@@ -101,6 +101,25 @@ MCP over real stdio: `uv run python scripts/mcp_smoke.py postgresql+psycopg://<y
 | replies | interested → interested + reply drafted; unsubscribe → suppressed + lost; "no thanks" → lost, no draft; out of office → no change; quoted text stripped; stored once |
 | bounce | suppressed, contact invalid, lead to nurture |
 
+## Phase 7 cases (tests/test_discovery.py)
+| Case | Expected |
+|---|---|
+| Login / checkpoint / "verify you are human" page | treated as a stop page |
+| Scout meets a LinkedIn security check | remaining LinkedIn searches skipped this run, "NEEDS YOU" note; other sites continue |
+| Searches | come from the playbook; unknown platform rejected |
+| LinkedIn About redirect link | unwrapped to the real website, saved |
+| Discord paste with an invented quote | that ask skipped; real asks become leads with a hiring signal |
+
+## Phase 8 cases (tests/test_followup.py)
+| Case | Expected |
+|---|---|
+| 2 days since the email | nothing; 3 days → follow-up due |
+| Follow-up draft already waiting | no second draft |
+| Cold + 3 follow-ups, 8 days silent | thread no_reply, lead nurture |
+| Calendly booking for a known contact | lead → discovery_meeting, next action has the time; handled once |
+| Booking from someone not in the CRM | listed, nothing created |
+| Booking before any email | stage forced and audited |
+
 ## Regression
 | Date | Total | Result |
 |---|---|---|

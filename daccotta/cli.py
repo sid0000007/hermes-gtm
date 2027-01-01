@@ -1,6 +1,8 @@
 """Command line. Hermes chat and schedules call these commands.
 
-  daccotta doctor                  check keys, sheet, Gmail, Browser Harness
+  daccotta doctor                  health check: database, AI key, browser, gateway, backups
+  daccotta backup                  back up the CRM now (kept: last 14)
+  daccotta services install        nightly backup at 03:15 (launchd)
   daccotta init-sheet              create the pipeline tabs in the Google Sheet
   daccotta orchestrate             one orchestrator round (schedule every 30 min)
   daccotta run <agent> [--batch N] run one agent now (scout, qualify, writer, ...)
@@ -36,6 +38,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="daccotta", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor")
+    sub.add_parser("backup")
+    svc = sub.add_parser("services")
+    svc.add_argument("action", choices=["install", "status", "uninstall"])
     sub.add_parser("init-sheet")
     o = sub.add_parser("orchestrate")
     o.add_argument("--no-sheet", action="store_true", help="run against SQLite only")
@@ -130,7 +135,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "doctor":
-        return doctor()
+        from .ops import doctor as ops_doctor
+
+        return ops_doctor()
+    if args.cmd == "backup":
+        from .ops import backup
+
+        print(json.dumps(backup(), indent=1))
+        return 0
+    if args.cmd == "services":
+        from . import ops
+
+        fn = {"install": ops.services_install, "status": ops.services_status, "uninstall": ops.services_uninstall}
+        print(json.dumps(fn[args.action](), indent=1))
+        return 0
     if args.cmd == "init-sheet":
         from .sheets import Sheet
 

@@ -173,13 +173,40 @@ def next_actions(s: Session) -> list[dict[str, Any]]:
         add("blocked" if blocked else "run", f"Check {open_convs} email conversation(s) for replies"
             + (f", but {blocked}." if blocked else "."), step="inbox")
 
+    from .followup import followups_due
+
+    due = followups_due(s, Settings.load())
+    if due["draft"]:
+        add("ask_owner", f"{len(due['draft'])} email(s) got no answer yet. May I draft short follow-ups for you to "
+                         "review? Nothing gets sent without your OK.", step="followups", topic="permission",
+            params={"limit": min(10, len(due["draft"]))})
+    if due["give_up"]:
+        add("ask_owner", f"{len(due['give_up'])} thread(s) stayed silent after the last follow-up. May I close "
+                         "them and move those leads to nurture?", step="followups", topic="permission",
+            params={"limit": 0})
+    from ..crm.models import Company
+
+    li_only = s.scalar(select(func.count()).select_from(Company).where(Company.linkedin_url.is_not(None),
+                                                                        Company.domain.is_(None))) or 0
+    if li_only and not STEPS["linkedin_websites"].blocked_reason():
+        add("ask_owner", f"{li_only} compan(ies) are known only by their LinkedIn page. May I read their LinkedIn "
+                         "About pages in your Chrome for their websites (10 per run, slowly)?",
+            step="linkedin_websites", topic="permission", params={"limit": 10})
+    contacted = s.scalar(select(func.count()).select_from(Lead).where(Lead.stage.in_(
+        (Stage.CONTACTED, Stage.CONVERSATION_STARTED, Stage.INTERESTED)))) or 0
+    if contacted and not STEPS["meetings"].blocked_reason():
+        add("run", "Look for calls booked through Calendly.", step="meetings")
+
     targets = pb.get("weekly_targets") or {}
     week = st["this_week"]
     short = "new_leads" in targets and week["new_leads"] < targets["new_leads"]
     if (short or (not counts and not targets)) and not any(a.get("step") == "import_sheet" for a in out):
         gap = f"{week['new_leads']} of {targets['new_leads']} new leads this week" if short else "the pipeline is empty"
         scout_block = STEPS["scout"].blocked_reason()
-        if scout_block:
+        if scout_block and "no searches saved" in scout_block and not STEPS["plan_searches"].blocked_reason():
+            add("run", f"We need more leads ({gap}) and no job-board searches are agreed yet; suggest some to the "
+                       "owner.", step="plan_searches")
+        elif scout_block:
             add("ask_owner", f"We need more leads ({gap}). Scouting job boards isn't possible yet "
                              f"({scout_block}); a lead file (CSV/Excel) would help.", topic="more_leads")
         else:

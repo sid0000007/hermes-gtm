@@ -126,3 +126,16 @@ Format: ID · status · decision · why · alternatives · limits
 - The team sheet gave 611 companies, 596 without a website, so nothing could qualify. DuckDuckGo now answers automated searches with a bot check, which we don't get around.
 - `enrich`: guess addresses from the name, accept only a homepage that names the company (one-word names: in the page title), isn't parked or for sale, and doesn't redirect to another name; names of 3 letters or fewer aren't guessed. Emails only on the company's own domain, generic inboxes preferred, jobs/legal/noreply skipped; saved as `public_on_site`. Re-score; nurture → qualified when it clears the bar. Live: 30 leads → 26 websites, 9 emails, 7 qualified, one weak match undone and the rule tightened.
 - A search fallback through the owner's own Chrome can come later for names guessing can't find.
+
+## D28 · ACCEPTED (2027-01-01) · Follow-ups are drafts; booked calls come from Calendly emails
+- No reply after 3, 7, 14 days (settings) → a follow-up draft the owner approves like any email; never more than one open draft per lead. A week of silence after the last one closes the thread and nurtures the lead.
+- Booked calls: Calendly's notification emails in the owner's Gmail, read-only. The invitee's email must match a contact; unknown bookers are listed, not created. Each notification is handled once.
+
+## D29 · ACCEPTED (2027-01-01) · Discovery: searches agreed with the owner; Discord only by paste
+- The system proposes searches; only the owner's agreed list (playbook `searches`) is run. Per-site daily page caps, human pauses, and a hard stop reported as "NEEDS YOU" on any login, checkpoint or CAPTCHA page (D17).
+- Discord is never driven by a script (automating a personal account is a self-bot, against Discord's terms). The owner pastes messages; only asks whose quote is found in the paste become leads.
+
+## D30 · ACCEPTED (2027-01-01) · Running on any Mac
+- Nightly CRM backup via a per-user launchd agent; restore stays manual because it overwrites data. The Hermes gateway uses Hermes' own service installer. `daccotta doctor` is the one health check.
+- The retired SQLite agents were deleted (a local copy was kept outside the repo during the change); the SQLite file remains only as the scout's seen-links cache.
+

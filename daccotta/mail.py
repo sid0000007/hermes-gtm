@@ -218,6 +218,32 @@ finally:
 """
 
 
+_FIND = r"""
+name_session("daccotta-mail")
+try:
+    new_tab(BASE + "#inbox")
+    wait_for_load(30)
+    check_account()
+    rows = search(P["query"])
+    ids = js("[...document.querySelectorAll(%s)].map(r => { const e = r.querySelector('[data-legacy-thread-id]'); "
+             "return e ? e.getAttribute('data-legacy-thread-id') : null; })" % _json.dumps(ROWS)) or []
+    PRINT_JS = ("(async () => { const ik = (window.GLOBALS || [])[9] || ''; "
+                "const r = await fetch(location.pathname + '?ik=' + ik + '&view=pt&search=all&permthid=thread-f:' + BigInt('0x' + '%s').toString(), {credentials: 'include'}); "
+                "if (!r.ok) return ''; const d = new DOMParser().parseFromString(await r.text(), 'text/html'); "
+                "return (d.body ? d.body.innerText : '').slice(0, 8000); })()")
+    found = []
+    for i, tid in enumerate(ids[:P["limit"]]):
+        text = ""
+        if tid:
+            wait(1.5)
+            text = js(PRINT_JS % tid) or ""
+        found.append({"thread_id": tid, "snippet": (rows[i] if i < len(rows) else "")[:300], "text": text})
+    emit({"ok": True, "found": found})
+finally:
+    release_tabs()
+"""
+
+
 class MailError(RuntimeError):
     pass
 
@@ -254,6 +280,10 @@ class BrowserGmail:
     def reply_html(self, to: str, subject: str, html: str, expect: str, want_img: bool = True) -> dict:
         return self._run(_HTML_HELPERS + _REPLY_HTML, {"to": to, "subject": subject, "html": html,
                                                        "expect": expect, "want_img": want_img}, timeout=240)
+
+    def find(self, query: str, limit: int = 10) -> list[dict]:
+        """Read-only: threads matching a Gmail search -> [{thread_id, snippet, text}]."""
+        return self._run(_FIND, {"query": query, "limit": int(limit)}, timeout=90 + 10 * int(limit))["found"]
 
     def check(self, items: list[dict]) -> dict[str, dict]:
         """items: [{email, after (epoch seconds), check_bounce}] -> {email: {reply, bounced}}"""

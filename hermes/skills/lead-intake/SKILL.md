@@ -42,23 +42,30 @@ and how to talk about the results.
 
 ## Owner's leads sheet (Google Sheet)
 
-When the owner says "our leads sheet" / "the leads sheet", they usually mean a **Google Sheet they keep**,
-not the Daccotta CRM. The CRM lives behind the `daccotta` MCP server and is often empty; the sheet is a
-separate, populated tracker. If both could apply, say which you found and confirm which they mean before
-answering. As of now the sheet is titled "Freelance Leads Tracker - Siddharth" (owner account
-`siddharth11tha@gmail.com`, id starting `1mr-7Neb...`).
+When the owner says "our leads sheet" / "the leads sheet", they mean a **Google Sheet they keep**, not the
+Daccotta CRM (which is often still empty). Read and import it through the CRM tools, which open it
+read-only in the owner's own signed-in Chrome — there is no separate connector to authorize, and you never
+edit the sheet.
 
-To read it:
+1. **Look first.** `sheet_preview()` with no arguments uses the first link in the playbook (`lead_sheets`).
+   It returns the title, every tab with its row count, the detected column mapping per tab, and sample rows.
+   Report from that; do not guess what is in the sheet.
+2. **Import.** `run_step("import_sheet", {"tabs": [...]}, owner_approved=true)`. `tabs` picks which tabs
+   (omit for all of them), `mapping` fixes columns per tab. Needs the owner's yes unless `autonomy_import`
+   is `auto`.
+3. **Report** in the order the step returns: new leads, already known, duplicate rows merged, skipped, then
+   how many qualified. Use its numbers, not your own arithmetic.
 
-1. **Connect first.** The `googlesheets` connector starts disconnected. Call `manage_connections("connect")`
-   — the Connect card IS the owner's authorization. A `CONNECTION_REQUIRED` error on a read means the
-   connector is not yet authorized; connect, do not route around it.
-2. **Locate then read.** `connectors__googlesheets__SEARCH_SPREADSHEETS` to find it, then
-   `connectors__googlesheets__VALUES_GET(spreadsheet_id, range="A1:Z100")`. Search by the leading word of
-   the title: name search is prefix-only, so a middle word (e.g. "white" in a longer title) will not match.
-3. **Report as an action list, not a data dump.** Give status counts (shortlisted / applied /
-   follow-up-sent / new / skipped+reason) as a small table, then surface rows whose follow-up date is in
-   the past. The owner uses this sheet to decide what to do next.
+Multi-tab notes:
+- Companies are matched by domain/name **across** tabs, so the same company in two tabs merges into one
+  lead. Import order does not matter, and the second pass reports as "already known" — that is success, not
+  a failure to import.
+- A tab whose header row is junk (a date or a bare index in the first cell) still maps by detection. Read
+  the reported `unmapped_columns` and name them to the owner; do not refuse the tab, and do not silently
+  map fields you are unsure of.
+- A tab of raw job postings often carries no contact details at all, so few or none qualify. Lead the
+  report with that and point at looking the contacts up (`enrich`) rather than quoting the raw row count as
+  if it were a pipeline.
 
 ## Rules
 

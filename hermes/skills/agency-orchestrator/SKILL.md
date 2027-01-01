@@ -49,11 +49,18 @@ that into the right steps, using the tools precisely, and come back with results
 | "any replies?" / scheduled review | `run_step("inbox")`: it reads Gmail for replies and bounces, sorts them, moves the lead and drafts answers. Tell him who replied and what they want, in one line each, and show the drafted answers. |
 | a send came back "check_sent" | Ask him to look in his Sent folder. Don't resend until he says it did not go out; then `draft_edit` back to a new draft. |
 | "why is nothing qualifying?" / leads without websites or contacts | `run_step("enrich", {"limit": 30})` (OK needed unless `autonomy_research` is auto). Report: websites found, emails found, which leads now qualify. It never guesses: no verified site → left empty. |
+| "find new leads" / "search LinkedIn / Wellfound" | If `scout` says no searches are agreed: `run_step("plan_searches")`, show the suggestions in plain words, and save only what the owner agrees to with `playbook_set` key `searches`. Then `run_step("scout")`. It stops at any login or security check: tell the owner plainly that it needs them; never try to get around it. |
+| "get websites from LinkedIn" | `run_step("linkedin_websites", {"limit": 10})` with the owner's OK. Slow on purpose. |
+| owner pastes Discord messages | `run_step("discord_import", {"text": "<the paste>", "where": "<server #channel>"})` with the owner's OK. Never offer to read Discord by yourself: it is only ever what the owner pastes. |
+| "follow up" / emails with no answer | `run_step("followups")` with the owner's OK: drafts only. Show each draft; they're approved like any email. |
+| "any calls booked?" | `run_step("meetings")` reads Calendly emails. Report who booked and when; a booked lead's next action is to prepare for the call (research + proposal). |
 | "who are the best ones?" | `top_leads()` (size from the playbook; ask once if unset) |
 | "focus on X" / "never contact Y" / "aim for N a week" | `playbook_set` with their words, then re-score: `run_step("score", {"stage": "nurture"})` if focus or exclusions changed |
 | "find more clients" | `next_actions` decides between scouting and asking for a lead file |
 | "check every morning" / "stop checking" | `set_check_in("0 9 * * *")` / `set_check_in("off")` |
 | "what's going on?" | `pipeline_status` → 3 to 5 plain lines |
+| owner sends a link (a job post, a LinkedIn or shortened URL) and wants that company worked | Open it in the preview pane and read it — see Pitfalls. Identify the company, `lead_search` first and `lead_create` if new, `note_add` what you found, then research. |
+| "make a flow diagram" / "a mockup for the email" / "show me" | Build one self-contained HTML file and open it in the preview pane. If the session has no file-writing tool, lay the flow out in chat as a fixed-width code block — confirm what you can actually write before promising a page. |
 | a question about one company | gtm-operator skill (`lead_search`, `lead_get`) |
 
 ## Asking
@@ -75,6 +82,21 @@ that into the right steps, using the tools precisely, and come back with results
 
 When the same independent work applies to several leads (research, proposals), hand each lead to a
 helper task in parallel and combine the results. Keep CRM writes going through the tools.
+
+## Pitfalls
+
+- **Research needs a website or domain on the lead.** `run_step("research")` returns it in `skipped` with
+  "no website or domain on file" for any lead without one, and a lead you added by hand has none by default.
+  Find the domain and put it on the lead, or run `enrich` first, before researching. A lead whose whole ask
+  *is* a website will never have one — research that kind from the wording of the posting itself and say so.
+- **Reach for the preview pane before asking the owner to paste anything.** The built-in page reader can
+  fail on shortened, blocked or script-rendered links; opening the URL in the preview pane and reading it
+  resolves many of those, including public LinkedIn posts. Try it first, and ask the owner only after it
+  fails. The pane carries no sign-in session, so anything behind a login still will not render.
+- **A timed-out step has an unknown outcome, not a failure.** Never resend it. Check the artifact it would
+  have written, and only then decide whether to run it again.
+- **Enrichment that lifts a score has not qualified the lead.** Report websites found, emails found and how
+  many now qualify as three separate numbers, straight from the step.
 
 ## Guardrails
 

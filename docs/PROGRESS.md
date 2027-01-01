@@ -1,7 +1,7 @@
 # Progress
 
-**Current phase:** 6 built (live Gmail test pending in Hermes) → Phase 8 next · **Overall:** ~70%
-**Last updated:** 2026-12-31
+**Current phase:** all phases built (0–9); live end-to-end run in Hermes in progress · **Overall:** ~90%
+**Last updated:** 2027-01-01
 
 ## Completed
 ### Phase 0: Audit ✅
@@ -53,14 +53,20 @@
 
 - Phase 6 email: `services/outbox.py`: owner approves one draft at a time with his words (`draft_approve`), `send` step sends approved drafts once each (atomic claim + dedupe hash), re-checks suppression, dry run while `sending.enabled` is false, sending window (Asia/Kolkata 10–17, weekdays), daily cap, gap between sends; failure before Send → retryable, after/unclear → `check_sent`, never retried. HTML body with the Daccotta logo (PNG hosted at brand.daccotta.com/email-logo.png), name, LinkedIn and site, opt-out line; Gmail compose gets the HTML inserted and checked (text + logo) before Send, then Sent is checked and the thread id saved. `services/inbox.py`: replies and bounces for our conversations, quoted text stripped, stored once, intent by rules then model (interested, meeting, question, pricing, objection, not interested, unsubscribe, out of office), stage moves, unsubscribe/bounce suppressed, answer drafted for the owner. Legacy SQLite email agents retired from the round and CLI; sheet never pushed. Website → brand.daccotta.com.
 
+- Enrichment (D27): `enrich` step finds websites by verified guesses and public emails on the company's own site; live 30 leads → 26 websites, 9 emails, 6 qualified. Sheet imports treat a job-posting "role" as a hiring signal.
+
+- Phase 8 follow-ups and booked calls (D28): `services/followup.py`: unanswered threads get a follow-up draft after `pipeline.followup_days` (3, 7, 14), one open draft per lead, approved like any email; silent after the last one → thread `no_reply`, lead → nurture. Calendly booking/cancel emails read in Gmail (read-only `BrowserGmail.find`), invitee matched to a contact → discovery_meeting with the call time as next action (forced and audited if no normal path), handled once each. Steps `followups`, `meetings`; planner asks / runs them.
+
+- Phase 7 discovery (D29): `services/discovery.py`: `plan_searches` proposes job-board searches from the ICP and the owner's focus, saved only to playbook `searches` with the owner's OK (settings searches emptied). Scout: playbook searches, per-site daily page caps, 20–60 s pauses, hard stop + "NEEDS YOU" on login/checkpoint/CAPTCHA pages, company LinkedIn links kept (only ones on the page). `linkedin_websites` reads LinkedIn About pages for the website. `discord_import` takes text the owner pastes (Discord is never automated) and keeps only asks whose quote is in the paste.
+
+- Phase 9 operations (D30): `daccotta backup` (pg_dump + style/workspace files, last 14 kept; restore tested into a scratch DB: 612 leads back), `daccotta services install|status|uninstall` (nightly 03:15 launchd backup, installed), new `daccotta doctor` (database, AI key and credit, browser, Chrome, gateway running / on login, backup service, last backup). Old SQLite agents (writer, sender, closer, followup, inbox, enrich, research, dedupe, qualify) and their tests removed.
+
 ## Next
-1. Live in Hermes (after restart): import the sheet; study outreach; draft → approve → send one real email to a test address with `sending.enabled: true`; reply to it; run inbox
-2. Phase 8: follow-up schedule (no reply after N days → follow-up draft), meeting detection → Calendly, intent → stage
-3. Phase 7: LinkedIn / Wellfound / Discord discovery (D17)
-4. Phase 9: end-to-end, failure drills, launchd services, backups
+1. Finish the live run in Hermes: research → proposal → draft → approve → send to the +test address → reply → inbox → meetings
+2. Make the gateway start on login: `hermes gateway install --start-on-login --start-now`
+3. First agreed job-board searches (`plan_searches`), then one scout run watched by the owner
 
 ## Blockers / needs from user (deferred by choice until implementation is done)
-- Restart the Hermes app (Cmd+Q, reopen): its MCP server process dates from 18:54 and lacks the sheet and research tools; the Telegram allowlist (1028050391, the id that messaged the bot at 19:31) also loads on restart
 - First real read of the team's sheet happens in Hermes (this terminal can't read Chrome's DevToolsActivePort: macOS app-data protection)
 - Sending is still switched off (`sending.enabled: false` in config/settings.yaml): flip it after the first live test
 - Pricing: proposals say "price not set yet" until the owner gives ranges (the orchestrator asks)
@@ -87,3 +93,5 @@
 | 2026-12-31 | live research → proposal → cold + follow-up drafts (test DB, real DeepSeek) | pass, 46 / 36 words, no rule violations |
 | 2026-12-31 | full suite after Phase 6 | 114 passed |
 | 2026-12-31 | rendered email with logo signature (headless Chrome screenshot) | pass |
+| 2027-01-01 | full suite after Phases 7, 8, 9 | 125 passed (legacy pipeline tests removed with the old agents) |
+| 2027-01-01 | backup → restore into scratch DB | 612 leads restored |
